@@ -476,6 +476,8 @@ EntityDatum snapshot = request.entityDatum;
 
 物理时间只由`B2dSystem.processSystem()`推进。`delTileCollider()`及`delAllCollider()`仅清理碰撞体，不额外执行物理步进；必须在接触回调之外、Box2D世界未锁定时调用。
 
+小型后台图只有静态刚体且没有接触或关节时跳过原生物理步进。任何非静态体进入该图后，在下一次固定步立刻纳入计算。观察图和大型物理世界保持常规步进，角色日程与寻路照常执行。
+
 物理使用60Hz固定子步；全图共用余量与步数，每帧最多补6步（约100ms），更长帧只保留预算内时间，避免一次大步或无界补算。小于一步的时间累积到后续帧，零delta不步进；`WorldloomEngine.update`在执行系统前拒绝负值、NaN与无穷delta。其它业务与渲染仍每帧正常更新，不重复运行整个ECS。补步期间保留同帧施加的力，完成后恢复各World原有自动清力设置；连续控制优先在PRE_PHYSICS设置速度，短于物理步的帧不会单独触发接触结算。
 
 4.14.1起，导航在每个实际子步前使用实时Body位置与当前路径点再次限速，防止高刷新率或同帧多步越过近处路径点；此过程不重复推进状态机或重做A*。
@@ -1697,4 +1699,5 @@ int correct = PixelPalette.countMatches(target, paintedIndices);
 - 4.25.5：TileAnimSystem 对暂停动画不查询帧；播放时推进时间后仅采样一次，仍由业务显式设置暂停时的显示帧。
 - 4.25.6：RenderUISystem 销毁世界时释放实现 Disposable 的注册UI资源，避免页面自有FBO和纹理跨世界残留。
 - 4.25.7：MapManager按图集唯一图块修补纹理采样边缘，避免扩容地图初始化时按每个瓦片重复处理造成窗口短暂未响应。
+- 4.25.9：略过小型纯静态后台图的物理子步。
 - 4.25.8：`combineTileShapes=false` 时按含碰撞对象的瓦片坐标解析物理层，保持原始形状语义并跳过空瓦片的对象遍历。

@@ -7,6 +7,7 @@ import com.badlogic.gdx.maps.MapLayer;
 import com.badlogic.gdx.maps.tiled.TiledMapTileLayer;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Body;
+import com.badlogic.gdx.physics.box2d.BodyDef.BodyType;
 import com.badlogic.gdx.physics.box2d.Fixture;
 import com.badlogic.gdx.physics.box2d.World;
 import com.badlogic.gdx.utils.Array;
@@ -33,6 +34,8 @@ public class B2dSystem extends BaseSystem {
     private final ObjectLongMap<World> geometryRevisions = new ObjectLongMap<>();
     private static final double PHYSICS_STEP = 1.0 / 60;
     private static final int MAX_SUBSTEPS = 6;
+    private static final int MAX_IDLE_SCAN_BODIES = 64;
+    private final Array<Body> idleScan = new Array<>(MAX_IDLE_SCAN_BODIES);
     private double physicsRemainder;
     private float lastStepSeconds;
     /** 当前观察地图的旧接口；实体业务应调用getWorldForEntity。 */
@@ -215,8 +218,28 @@ public class B2dSystem extends BaseSystem {
         physicsRemainder = Math.max(0, physicsRemainder - (double) steps * PHYSICS_STEP);
         NavigationSystem navigation = world.getSystem(NavigationSystem.class);
         if (navigation != null) navigation.preparePhysicsFrame();
-        if (mapWorlds.isEmpty()) step(box2DWorld, steps);
-        else for (World physics : mapWorlds.values()) step(physics, steps);
+        if (!isResidentMode()) {
+            step(box2DWorld, steps);
+        } else {
+            for (World physics : mapWorlds.values()) {
+                if (physics == box2DWorld || needsStep(physics)) step(physics, steps);
+            }
+        }
+    }
+
+    /** 小型后台图只有静态体且没有接触或关节时，物理步不会推进任何活动。 */
+    private boolean needsStep(World physics) {
+        if (physics.getBodyCount() > MAX_IDLE_SCAN_BODIES
+            || physics.getContactCount() != 0 || physics.getJointCount() != 0) return true;
+        physics.getBodies(idleScan);
+        try {
+            for (Body body : idleScan) {
+                if (body.getType() != BodyType.StaticBody) return true;
+            }
+            return false;
+        } finally {
+            idleScan.clear();
+        }
     }
 
     /** 同帧补步共享已施加的力，完成后按World原有自动清力策略恢复。 */
