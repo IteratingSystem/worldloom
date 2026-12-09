@@ -18,6 +18,9 @@ public class TopDownPointLight extends SerializeComponent implements Disposable 
     /** 是否按Render的绘制原点及旋转角度变换光源的相对位置，默认开启。 */
     @SerializeParam
     public boolean followRotation = true;
+    /** 本灯是否让所属实体向地面及其它对象投射阴影，默认关闭。 */
+    @SerializeParam
+    public boolean castOwnShadow;
     @SerializeParam
     public float height = 64f;
     @SerializeParam

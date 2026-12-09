@@ -716,7 +716,7 @@ WorldloomEngine engine = Worldloom.engineBuilder()
 
 4.25.10 起，有可见俯视角点光时复制环境光合成前的场景颜色。逐灯按“场景原色 × box2dlights 光照 RGB × 阴影可见度”贡献光照，与传统 diffuse 点光的材质颜色响应一致。光照贡献累加到环境光后的世界目标，保留原画面 alpha；场景颜色纹理按世界缓冲尺寸复用，采样使用主视口 UV，阴影和灯光图仍使用对齐后的 UV。
 
-4.27.1 起，逐灯传递光源所属实体。同一实体上的 `TopDownPointLight` 与 `TopDownShadow` 自动排除本灯对灯具自身的受影遮罩，同时保留其对地面及其它实体的投影、其它灯和太阳的受影。点光接收遮罩按精灵轮廓覆盖背后的阴影，无需额外地图字段。
+4.27.1 起，逐灯传递光源所属实体。同一实体上的 `TopDownPointLight` 与 `TopDownShadow` 自动排除本灯对灯具自身的受影遮罩。点光接收遮罩按精灵轮廓覆盖背后的阴影。4.28.0 起，`castOwnShadow` 默认 false，所属实体对本灯的地面投影和对象遮挡均关闭；设为 true 时恢复本灯产生的所属实体投影。所属实体始终接受本灯照明，其它灯及太阳仍按各自规则计算阴影。每灯仅在高度图排除对象变化时重建，复用现有缓冲。
 
 太阳轨迹与阴影渲染使用不同配置：
 
@@ -751,7 +751,7 @@ WorldloomEngine engine = Worldloom.engineBuilder()
 在 Tiled 的 `propertytypes.json` 中添加并挂载以下组件：
 
 - `TopDownShadow`：挂载它的可见 `Render + Pos + ZIndex` 实体产生并接收俯视角阴影。`depth > 0`指定源像素纵深；未设置时取纹理绘制宽度的五分之一。
-- `TopDownPointLight`：需要 `Pos`，可配置 `offsetX`、`offsetY`、`height`、`distance`、`color`、`rays`、`onOff` 和 `followRotation`。
+- `TopDownPointLight`：需要 `Pos`，可配置 `offsetX`、`offsetY`、`height`、`distance`、`color`、`rays`、`onOff`、`followRotation` 和 `castOwnShadow`。
 
 两种点光源均可在Tiled中设置布尔字段`followRotation`。默认true时，`offsetX/offsetY`以未旋转的实体绘制矩形左下角为基准，单位为实体缩放后的源像素（尚未乘世界缩放）。系统使用`Render`的实际绘制偏移、原点、缩放和旋转角度把此点转换到世界坐标，适用于船只等绕自定义原点旋转的实体。关闭该选项或实体没有`Render`时，使用固定实体偏移：
 

@@ -660,6 +660,11 @@
                 "name": "rays",
                 "type": "int",
                 "value": 64
+            },
+            {
+                "name": "castOwnShadow",
+                "type": "bool",
+                "value": false
             }
         ],
         "name": "TopDownPointLight",

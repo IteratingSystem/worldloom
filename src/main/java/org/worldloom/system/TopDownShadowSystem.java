@@ -79,6 +79,8 @@ public class TopDownShadowSystem extends BaseSystem {
         }
     }
     private ShadowBuffers buffers;
+    // -2表示本帧高度图尚未生成，-1表示包含全部接收者的高度。
+    private int heightMapExcludedEntity = -2;
     private int pointBufferWidth, pointBufferHeight;
 
     private B2dSystem b2dSystem;
@@ -255,11 +257,11 @@ public class TopDownShadowSystem extends BaseSystem {
             sortShadowEntities();
             collectVisibleReceivers();
             renderEntityMask();
-            renderHeightMap();
+            heightMapExcludedEntity = -2;
 
             if (sunEnabled) {
                 renderSunShadowMap();
-                renderShadowMasks(sunLight, -1);
+                renderShadowMasks(sunLight, -1, -1);
                 compositePass.sun(buffers, shadowView, shadowTime);
             }
             if (hasPointLights) compositePass.captureSceneColor();
@@ -280,8 +282,9 @@ public class TopDownShadowSystem extends BaseSystem {
         try {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
             resizePointBuffersIfNeeded();
-            pointLights.render(cameraSystem.camera, (light, ownerId) -> {
-                renderShadowMasks(light, ownerId);
+            pointLights.render(cameraSystem.camera, (component, ownerId) -> {
+                int excludedCaster = component.castOwnShadow ? -1 : ownerId;
+                renderShadowMasks(component.light, ownerId, excludedCaster);
                 compositePass.point(buffers, shadowView, shadowTime, pointRayHandler.getLightMapTexture());
             });
         } finally {
@@ -369,7 +372,8 @@ public class TopDownShadowSystem extends BaseSystem {
         buffers.entityMask.end();
     }
 
-    private void renderHeightMap() {
+    /** 仅重建本灯所需的高度图，保留被灯具覆盖的其它实体高度。 */
+    private void renderHeightMap(int excludedEntity) {
         buffers.heightMapSource.begin();
         clearBuffer();
         spriteBatch.setProjectionMatrix(cameraSystem.camera.combined);
@@ -380,6 +384,7 @@ public class TopDownShadowSystem extends BaseSystem {
         heightMapShader.setUniformf("u_heightRange", config.getHeightRange());
         for (int i = 0; i < visibleReceivers.size; i++) {
             int entityId = visibleReceivers.get(i);
+            if (entityId == excludedEntity) continue;
             heightMapShader.setUniformf("u_footY", getFootY(entityId));
             heightMapShader.setUniformf(
                 "u_shadowDepth", getMaximumShadowDepth(entityId));
@@ -391,6 +396,7 @@ public class TopDownShadowSystem extends BaseSystem {
         spriteBatch.setShader(null);
         buffers.heightMapSource.end();
         expandDepth(buffers.heightMapSource, buffers.heightMap);
+        heightMapExcludedEntity = excludedEntity;
     }
 
     /** 从太阳视角渲染带深度和实体ID的立体剪影。 */
@@ -575,12 +581,16 @@ public class TopDownShadowSystem extends BaseSystem {
             ((encoded >>> 8) & 0xff) / 255f);
     }
 
-    private void renderShadowMasks(TopDownShadowLight light, int ownerId) {
-        renderGroundShadowMask(light);
+    /** 本灯独立选择投影者；无须排除可见实体时复用完整高度图。 */
+    private void renderShadowMasks(TopDownShadowLight light, int ownerId, int excludedCaster) {
+        int heightExclusion = visibleReceivers.contains(excludedCaster) ? excludedCaster : -1;
+        if (heightExclusion != heightMapExcludedEntity) renderHeightMap(heightExclusion);
+        renderGroundShadowMask(light, excludedCaster);
         renderReceiverShadowMask(light, ownerId);
     }
 
-    private void renderGroundShadowMask(TopDownShadowLight light) {
+    /** 生成当前光源的地面阴影，点光根据组件排除所属投影者。 */
+    private void renderGroundShadowMask(TopDownShadowLight light, int excludedCaster) {
         if (light.isDirectional()) {
             renderSunGroundShadowMask();
             return;
@@ -597,7 +607,7 @@ public class TopDownShadowSystem extends BaseSystem {
         projectedShadowShader.setUniformf(
             "u_heightRange", config.getHeightRange());
         setLightUniforms(projectedShadowShader, light);
-        renderProjectedCasters(light);
+        renderProjectedCasters(light, excludedCaster);
         Gdx.gl.glBlendEquation(GL20.GL_FUNC_ADD);
         Gdx.gl.glDisable(GL20.GL_BLEND);
         buffers.groundShadowSource.end();
@@ -618,10 +628,11 @@ public class TopDownShadowSystem extends BaseSystem {
         buffers.groundShadowMask.end();
     }
 
-    private void renderProjectedCasters(TopDownShadowLight light) {
+    /** 遍历能影响当前点光的投影者，按所属实体选项跳过灯具。 */
+    private void renderProjectedCasters(TopDownShadowLight light, int excludedCaster) {
         for (int i = 0; i < sortedShadowEntities.size; i++) {
             int entityId = sortedShadowEntities.get(i);
-            if (!isCasterInRange(entityId, light)) {
+            if (entityId == excludedCaster || !isCasterInRange(entityId, light)) {
                 continue;
             }
             renderProjectedEntity(entityId);
@@ -905,6 +916,7 @@ public class TopDownShadowSystem extends BaseSystem {
         if (buffers != null && width == bufferWidth && height == bufferHeight) return;
         ShadowBuffers next = new ShadowBuffers(width, height), previous = buffers;
         buffers = next; bufferWidth = width; bufferHeight = height;
+        heightMapExcludedEntity = -2;
         if (previous != null) previous.dispose();
     }
 

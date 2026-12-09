@@ -101,9 +101,9 @@ final class ShadowPointLights {
         }
     }
 
-    /** 逐灯传递所属实体与光源，屏外光源仍可照亮视域内区域。 */
+    /** 逐灯传递所属实体与灯光组件，屏外光源仍可照亮视域内区域。 */
     void render(com.badlogic.gdx.graphics.OrthographicCamera camera,
-                java.util.function.ObjIntConsumer<org.worldloom.light.TopDownShadowLight> composite) {
+                java.util.function.ObjIntConsumer<org.worldloom.component.TopDownPointLight> composite) {
         IntBag entities = viewedLights;
         int[] ids = entities.getData();
         pointRayHandler.setCombinedMatrix(camera);
@@ -118,7 +118,7 @@ final class ShadowPointLights {
                 pointRayHandler.update();
                 pointRayHandler.prepareRender();
                 try {
-                    composite.accept(component.light, ids[i]);
+                    composite.accept(component, ids[i]);
                 } finally {
                     component.light.setActive(false);
                 }
