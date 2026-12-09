@@ -17,6 +17,7 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.IntArray;
@@ -36,6 +37,7 @@ import org.worldloom.light.OpaqueRegionCache;
 import org.worldloom.light.ShadowVolumeGeometry;
 import org.worldloom.manager.ShaderManager;
 import org.worldloom.render.MapVisibility;
+import org.worldloom.render.RenderGeometry;
 
 
 /**
@@ -52,6 +54,9 @@ public class TopDownShadowSystem extends BaseSystem {
     private final TopDownShadowConfig config;
     private final SunLightConfig sunConfig;
     private final IntArray sortedShadowEntities = new IntArray();
+    private final IntArray visibleReceivers = new IntArray();
+    private final Rectangle receiverView = new Rectangle();
+    private final Rectangle receiverBounds = new Rectangle();
     private final com.badlogic.gdx.utils.Array<ShadowOrder> shadowOrder = new com.badlogic.gdx.utils.Array<>();
     private final com.badlogic.gdx.utils.Array<ShadowOrder> shadowOrderSlots = new com.badlogic.gdx.utils.Array<>();
     private final Vector2 lightDirection = new Vector2();
@@ -248,6 +253,7 @@ public class TopDownShadowSystem extends BaseSystem {
         try {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
             sortShadowEntities();
+            collectVisibleReceivers();
             renderEntityMask();
             renderHeightMap();
 
@@ -309,6 +315,29 @@ public class TopDownShadowSystem extends BaseSystem {
             sortedShadowEntities.set(i, shadowOrder.get(i).entityId);
     }
 
+    /** 屏幕遮罩仅需实际可见接收者，投影者列表仍包含能从屏外投影的实体。 */
+    private void collectVisibleReceivers() {
+        visibleReceivers.clear();
+        RenderGeometry.viewBounds(cameraSystem.camera, receiverView);
+        for (int i = 0; i < sortedShadowEntities.size; i++) {
+            int id = sortedShadowEntities.get(i);
+            Render render = mRender.get(id);
+            Pos pos = mPos.get(id);
+            float height = getSoarHeight(id);
+            if (render.textureSheets == null || render.textureSheets.isEmpty()) {
+                RenderGeometry.bounds(render, pos, render.keyframe, height, worldScale, receiverBounds);
+                if (receiverView.overlaps(receiverBounds)) visibleReceivers.add(id);
+            } else {
+                for (int sheet = 0; sheet < render.textureSheets.size; sheet++) {
+                    TextureRegion region = render.textureSheets.get(sheet);
+                    if (region == null) continue;
+                    RenderGeometry.bounds(render, pos, region, height + sheet * render.sheetOffset, worldScale, receiverBounds);
+                    if (receiverView.overlaps(receiverBounds)) { visibleReceivers.add(id); break; }
+                }
+            }
+        }
+    }
+
     /** 复用排序槽位，脚点每帧只计算一次，同脚点沿用原订阅顺序。 */
     private static final class ShadowOrder implements Comparable<ShadowOrder> {
         int entityId, ordinal;
@@ -330,8 +359,8 @@ public class TopDownShadowSystem extends BaseSystem {
         spriteBatch.setShader(entityMaskShader);
         spriteBatch.begin();
         entityMaskShader.setUniformi("u_texture", 0);
-        for (int i = 0; i < sortedShadowEntities.size; i++) {
-            drawEntity(sortedShadowEntities.get(i));
+        for (int i = 0; i < visibleReceivers.size; i++) {
+            drawEntity(visibleReceivers.get(i));
         }
         spriteBatch.end();
         spriteBatch.setShader(null);
@@ -349,8 +378,8 @@ public class TopDownShadowSystem extends BaseSystem {
         spriteBatch.begin();
         heightMapShader.setUniformi("u_texture", 0);
         heightMapShader.setUniformf("u_heightRange", config.getHeightRange());
-        for (int i = 0; i < sortedShadowEntities.size; i++) {
-            int entityId = sortedShadowEntities.get(i);
+        for (int i = 0; i < visibleReceivers.size; i++) {
+            int entityId = visibleReceivers.get(i);
             heightMapShader.setUniformf("u_footY", getFootY(entityId));
             heightMapShader.setUniformf(
                 "u_shadowDepth", getMaximumShadowDepth(entityId));
@@ -620,8 +649,8 @@ public class TopDownShadowSystem extends BaseSystem {
         buffers.heightMap.getColorBufferTexture().bind(1);
         buffers.sunShadowMap.getColorBufferTexture().bind(2);
         Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
-        for (int i = 0; i < sortedShadowEntities.size; i++) {
-            int entityId = sortedShadowEntities.get(i);
+        for (int i = 0; i < visibleReceivers.size; i++) {
+            int entityId = visibleReceivers.get(i);
             receiverShader.setUniformf("u_footY", getFootY(entityId));
             setEntityIdUniform(receiverShader, entityId);
             drawEntity(entityId);

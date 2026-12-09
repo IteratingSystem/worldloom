@@ -84,12 +84,17 @@ public class KeyframeShapeSystem extends IteratingSystem {
         state.time = animation.stateTime;
         if (unchanged) return;
 
-        b2dBody.invalidateNavigation();
         Array<Fixture> fixtureList = body.getFixtureList();
+        boolean geometryChanged = false;
+        boolean solidChanged = false;
         // 反向删除，防止destroyFixture修改原数组后跳过相邻夹具。
         for (int i = fixtureList.size - 1; i >= 0; i--) {
             Fixture fixture = fixtureList.get(i);
-            if (fixture.getUserData() instanceof KeyframeShapeData) body.destroyFixture(fixture);
+            if (fixture.getUserData() instanceof KeyframeShapeData) {
+                geometryChanged = true;
+                solidChanged |= !fixture.isSensor();
+                body.destroyFixture(fixture);
+            }
         }
         state.fixtures.clear();
 
@@ -106,6 +111,8 @@ public class KeyframeShapeSystem extends IteratingSystem {
                     fixtureData.isFlipX = b2dBody.needFlipX;
                 }
                 Fixture fixture = body.createFixture(keyframeFixDef);
+                geometryChanged = true;
+                solidChanged |= !fixture.isSensor();
                 fixture.setUserData(fixtureData);
                 state.fixtures.add(fixture);
             }
@@ -118,7 +125,8 @@ public class KeyframeShapeSystem extends IteratingSystem {
         state.index = keyframeIndex;
         state.width = regionWidth;
         state.flip = b2dBody.needFlipX;
-        b2dBody.invalidateNavigation();
+        if (geometryChanged && body.isActive() && body.getType() == com.badlogic.gdx.physics.box2d.BodyDef.BodyType.StaticBody)
+            world.getSystem(B2dSystem.class).staticGeometryChanged(body.getWorld(), solidChanged);
     }
 
     /** 实体删除或移除相关组件后清理缓存，防止复用实体编号继承旧身体。 */

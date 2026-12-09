@@ -1,6 +1,7 @@
 package org.worldloom.render;
 
 import com.badlogic.gdx.graphics.g2d.Batch;
+import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
@@ -42,12 +43,21 @@ public final class RenderGeometry {
 
     /** 把全部堆叠层的实际绘制矩形旋转为保守世界包围盒，复用调用方结果。 */
     public static void bounds(Render render, Pos pos, float height, float worldScale, Rectangle out) {
+        bounds(render, pos, render.keyframe, height, worldScale, out);
+        int sheets = render.textureSheets == null ? 1 : Math.max(1, render.textureSheets.size);
+        float sheetOffset = (sheets - 1) * render.sheetOffset * worldScale;
+        out.y += Math.min(0f, sheetOffset);
+        out.height += Math.abs(sheetOffset);
+    }
+
+    /** 使用单层实际纹理尺寸计算旋转后包围盒，供切片和遮罩绘制裁剪复用。 */
+    public static void bounds(Render render, Pos pos, TextureRegion region, float height, float worldScale, Rectangle out) {
         float originX = render.originX;
         float originY = render.originY;
         float left = -originX * worldScale * render.scaleWidth;
-        float right = (render.keyframe.getRegionWidth() - originX) * worldScale * render.scaleWidth;
+        float right = (region.getRegionWidth() - originX) * worldScale * render.scaleWidth;
         float bottom = -originY * worldScale * render.scaleHeight;
-        float top = (render.keyframe.getRegionHeight() - originY) * worldScale * render.scaleHeight;
+        float top = (region.getRegionHeight() - originY) * worldScale * render.scaleHeight;
         float cos = MathUtils.cosDeg(render.rotation);
         float sin = MathUtils.sinDeg(render.rotation);
         float x1 = cos * left - sin * bottom;
@@ -62,10 +72,19 @@ public final class RenderGeometry {
         float maxX = Math.max(Math.max(x1, x2), Math.max(x3, x4));
         float minY = Math.min(Math.min(y1, y2), Math.min(y3, y4));
         float maxY = Math.max(Math.max(y1, y2), Math.max(y3, y4));
-        int sheets = render.textureSheets == null ? 1 : Math.max(1, render.textureSheets.size);
-        float sheetOffset = (sheets - 1) * render.sheetOffset * worldScale;
         out.set(worldScale * (pos.x + render.offsetX) + originX + minX,
-            worldScale * (pos.y + render.offsetY + height) + originY + minY + Math.min(0f, sheetOffset),
-            maxX - minX, maxY - minY + Math.abs(sheetOffset));
+            worldScale * (pos.y + render.offsetY + height) + originY + minY,
+            maxX - minX, maxY - minY);
+    }
+
+    /** 从实际相机视锥取得保守世界矩形，支持相机旋转与缩放。 */
+    public static void viewBounds(OrthographicCamera camera, Rectangle out) {
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+        for (var corner : camera.frustum.planePoints) {
+            minX = Math.min(minX, corner.x); minY = Math.min(minY, corner.y);
+            maxX = Math.max(maxX, corner.x); maxY = Math.max(maxY, corner.y);
+        }
+        out.set(minX, minY, maxX - minX, maxY - minY);
     }
 }

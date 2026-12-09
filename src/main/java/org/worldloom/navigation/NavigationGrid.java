@@ -19,13 +19,12 @@ public final class NavigationGrid implements IndexedGraph<NavigationNode> {
     private final int height;
     private final float tileWidth;
     private final float tileHeight;
-    private final NavigationNode[] nodes;
+    private NavigationNode[] nodes;
     private final boolean[] blocked;
     private final float[] terrainCosts;
-    private final Array<Connection<NavigationNode>>[] connections;
+    private Array<Connection<NavigationNode>>[] connections;
 
     /** 创建有限正尺寸网格；净空在各工厂生成障碍膨胀前校验。 */
-    @SuppressWarnings("unchecked")
     private NavigationGrid(int width, int height, float tileWidth, float tileHeight,
                            boolean[] blocked, float[] terrainCosts) {
         validateMetrics(tileWidth, tileHeight, 0f);
@@ -35,16 +34,6 @@ public final class NavigationGrid implements IndexedGraph<NavigationNode> {
         this.tileHeight = tileHeight;
         this.blocked = blocked;
         this.terrainCosts = terrainCosts;
-        nodes = new NavigationNode[width * height];
-        connections = new Array[nodes.length];
-        for (int row = 0; row < height; row++) {
-            for (int column = 0; column < width; column++) {
-                int index = indexOf(column, row);
-                nodes[index] = new NavigationNode(index, column, row,
-                    (column + 0.5f) * tileWidth, (row + 0.5f) * tileHeight);
-            }
-        }
-        buildConnections();
     }
 
     /** 使用布尔障碍数据建立网格，主要用于工具和测试。 */
@@ -152,8 +141,8 @@ public final class NavigationGrid implements IndexedGraph<NavigationNode> {
         if (!contains(column, row)) {
             return null;
         }
-        NavigationNode node = nodes[indexOf(column, row)];
-        return blocked[node.index] ? null : node;
+        int index = indexOf(column, row);
+        return blocked[index] ? null : nodeAt(column, row);
     }
 
     public boolean isBlocked(int column, int row) {
@@ -175,44 +164,60 @@ public final class NavigationGrid implements IndexedGraph<NavigationNode> {
 
     @Override
     public int getNodeCount() {
-        return nodes.length;
+        return blocked.length;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Array<Connection<NavigationNode>> getConnections(NavigationNode fromNode) {
-        return connections[fromNode.index];
+        if (connections == null) connections = new Array[blocked.length];
+        Array<Connection<NavigationNode>> result = connections[fromNode.index];
+        if (result == null) {
+            result = buildConnections(fromNode);
+            connections[fromNode.index] = result;
+        }
+        return result;
     }
 
-    private void buildConnections() {
-        for (NavigationNode node : nodes) {
-            Array<Connection<NavigationNode>> result = new Array<>(8);
-            connections[node.index] = result;
-            if (blocked[node.index]) {
-                continue;
-            }
-            for (int rowOffset = -1; rowOffset <= 1; rowOffset++) {
-                for (int columnOffset = -1; columnOffset <= 1; columnOffset++) {
-                    if (columnOffset == 0 && rowOffset == 0) {
-                        continue;
-                    }
-                    int column = node.column + columnOffset;
-                    int row = node.row + rowOffset;
-                    if (isBlocked(column, row)) {
-                        continue;
-                    }
-                    boolean diagonal = columnOffset != 0 && rowOffset != 0;
-                    if (diagonal && (isBlocked(node.column + columnOffset, node.row)
-                        || isBlocked(node.column, node.row + rowOffset))) {
-                        continue;
-                    }
-                    NavigationNode target = nodes[indexOf(column, row)];
-                    float terrainCost = (terrainCosts[node.index]
-                        + terrainCosts[target.index]) * 0.5f;
-                    result.add(new NavigationConnection(node, target,
-                        (diagonal ? DIAGONAL_COST : 1f) * terrainCost));
+    /** 仅为实际访问的格子创建稳定节点，保证同一网格的索引及对象身份一致。 */
+    private NavigationNode nodeAt(int column, int row) {
+        if (nodes == null) nodes = new NavigationNode[blocked.length];
+        int index = indexOf(column, row);
+        NavigationNode node = nodes[index];
+        if (node == null) {
+            node = new NavigationNode(index, column, row, (column + .5f) * tileWidth, (row + .5f) * tileHeight);
+            nodes[index] = node;
+        }
+        return node;
+    }
+
+    /** 仅在寻路实际展开节点时建立并缓存八方向连接，保留原权重和禁止穿角规则。 */
+    private Array<Connection<NavigationNode>> buildConnections(NavigationNode node) {
+        Array<Connection<NavigationNode>> result = new Array<>(8);
+        if (blocked[node.index]) return result;
+        for (int rowOffset = -1; rowOffset <= 1; rowOffset++) {
+            for (int columnOffset = -1; columnOffset <= 1; columnOffset++) {
+                if (columnOffset == 0 && rowOffset == 0) {
+                    continue;
                 }
+                int column = node.column + columnOffset;
+                int row = node.row + rowOffset;
+                if (isBlocked(column, row)) {
+                    continue;
+                }
+                boolean diagonal = columnOffset != 0 && rowOffset != 0;
+                if (diagonal && (isBlocked(node.column + columnOffset, node.row)
+                    || isBlocked(node.column, node.row + rowOffset))) {
+                    continue;
+                }
+                NavigationNode target = nodeAt(column, row);
+                float terrainCost = (terrainCosts[node.index]
+                    + terrainCosts[target.index]) * 0.5f;
+                result.add(new NavigationConnection(node, target,
+                    (diagonal ? DIAGONAL_COST : 1f) * terrainCost));
             }
         }
+        return result;
     }
 
     private boolean contains(int column, int row) {

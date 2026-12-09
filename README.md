@@ -1462,6 +1462,8 @@ root
 `world.getSystem(B2dSystem.class).staticGeometryChanged(physicsWorld)`，使导航和业务几何缓存共同失效。
 `getStaticGeometryRevision(mapId)`返回当前图的静态几何版本；业务保存采样时的版本，下次查询发现变化再重建，无需枚举全部Body。版本仅在当前世界有效，不写入存档；动态人物移动不递增。静态纯传感器同样递增几何版本，但不重建导航；原生仅编辑传感器时可调用`staticGeometryChanged(physicsWorld, false)`。单独调用`NavigationSystem.invalidate(mapId)`只清导航，不代表世界几何已改变。只应在主线程物理世界解锁时编辑。
 
+`getSolidGeometryRevision(mapId)`仅随非传感器静态障碍变化递增，可用于只依赖导航几何的缓存。对有特殊业务含义的传感器仍需实时查询或使用完整几何版本。动画夹具仅在实际移除或新增时通知变化。`NavigationGrid`构造时保留障碍及权重数组，`isBlocked(column,row)`直接查询，节点与八方向相邻连接在实际使用时延迟建立并缓存，按需复用原索引、权重和禁止穿角规则。
+
 ## 22. Debuff系统
 
 Worldloom只管理Debuff名称、剩余时间和通用生命周期，不包含扣血、减速、动画或

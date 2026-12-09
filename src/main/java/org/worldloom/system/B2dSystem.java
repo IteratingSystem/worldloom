@@ -32,6 +32,7 @@ public class B2dSystem extends BaseSystem {
     private final ObjectMap<String, Bag<Body>> tileColliders = new ObjectMap<>();
     private final ObjectMap<World, DefContactListener> contacts = new ObjectMap<>();
     private final ObjectLongMap<World> geometryRevisions = new ObjectLongMap<>();
+    private final ObjectLongMap<World> solidGeometryRevisions = new ObjectLongMap<>();
     private static final double PHYSICS_STEP = 1.0 / 60;
     private static final int MAX_SUBSTEPS = 6;
     private static final int MAX_IDLE_SCAN_BODIES = 64;
@@ -114,6 +115,11 @@ public class B2dSystem extends BaseSystem {
         return geometryRevisions.get(getWorld(mapId), 0L);
     }
 
+    /** 读取仅非传感器静态障碍变化的版本，供只依赖导航几何的业务缓存使用。 */
+    public long getSolidGeometryRevision(String mapId) {
+        return solidGeometryRevisions.get(getWorld(mapId), 0L);
+    }
+
     /** 本帧实际推进的物理秒数；物理之后的位移采样使用此值，不把渲染delta当物理时间。 */
     public float getLastStepSeconds() { return lastStepSeconds; }
 
@@ -127,6 +133,7 @@ public class B2dSystem extends BaseSystem {
         if (physics == null) throw new IllegalArgumentException("Physics world cannot be null");
         geometryRevisions.put(physics, geometryRevisions.get(physics, 0L) + 1);
         if (!affectsNavigation) return;
+        solidGeometryRevisions.put(physics, solidGeometryRevisions.get(physics, 0L) + 1);
         NavigationSystem navigation = world.getSystem(NavigationSystem.class);
         if (navigation == null) return;
         if (!isResidentMode()) { navigation.invalidate(); return; }
@@ -278,6 +285,7 @@ public class B2dSystem extends BaseSystem {
         for (DefContactListener listener : contacts.values()) listener.clearContacts();
         contacts.clear();
         geometryRevisions.clear();
+        solidGeometryRevisions.clear();
         physicsRemainder = 0;
         lastStepSeconds = 0;
         mapWorlds.clear(); tileColliders.clear(); tileCollider.clear(); box2DWorld = null;
