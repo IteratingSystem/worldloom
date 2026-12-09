@@ -15,6 +15,9 @@ public class PointLight extends SerializeComponent implements Disposable {
     public float offsetX;
     @SerializeParam
     public float offsetY;
+    /** 是否按Render的绘制原点及旋转角度变换光源的相对位置，默认开启。 */
+    @SerializeParam
+    public boolean followRotation = true;
     @SerializeParam
     public float distance;
     @SerializeParam

@@ -376,7 +376,7 @@ public class Health extends SerializeComponent {
 - `Owner.id`：归属者实体 ID，默认值为 `-1`。适合表达“物品属于谁”；实体 ID 会随存档保存，但业务层仍应负责在实体删除或重建时维护关系。
 - `User.id`：当前使用者实体 ID，默认值为 `-1`。适合表达“载具或设备正在被谁使用”，不用时应恢复为 `-1`。
 - `Slice`：无字段标记组件，必须与 `Render + TileAnimation` 同时存在。`SliceSystem` 已由引擎自动安装，不要在游戏模块重复添加。
-- `PointLight`：传统 box2dlights 光源，必须与 `Pos` 同时存在，并要求 `WorldloomConfig.Builder.legacyBox2dLights(true)`。`offsetX/offsetY` 是相对实体坐标，`distance` 是光照半径，`color` 是光色，`rays` 是射线数，`onOff` 控制开关；运行时 `light` 字段由引擎管理，不进入存档。
+- `PointLight`：传统 box2dlights 光源，必须与 `Pos` 同时存在，并要求 `WorldloomConfig.Builder.legacyBox2dLights(true)`。`offsetX/offsetY` 是相对实体坐标，`distance` 是光照半径，`color` 是光色，`rays` 是射线数，`onOff` 控制开关，`followRotation` 默认true，按实体纹理旋转更新相对位置。运行时 `light` 字段由引擎管理，不进入存档。
 
 Tiled 中只需给对象添加对应类属性。代码创建时可直接填写数据字段，例如：
 
@@ -749,9 +749,9 @@ WorldloomEngine engine = Worldloom.engineBuilder()
 在 Tiled 的 `propertytypes.json` 中添加并挂载以下组件：
 
 - `TopDownShadow`：挂载它的可见 `Render + Pos + ZIndex` 实体产生并接收俯视角阴影。`depth > 0`指定源像素纵深；未设置时取纹理绘制宽度的五分之一。
-- `TopDownPointLight`：需要 `Pos`，可配置 `offsetX`、`offsetY`、`height`、`distance`、`color`、`rays` 和 `onOff`。
+- `TopDownPointLight`：需要 `Pos`，可配置 `offsetX`、`offsetY`、`height`、`distance`、`color`、`rays`、`onOff` 和 `followRotation`。
 
-点光源的实际世界位置是：
+两种点光源均可在Tiled中设置布尔字段`followRotation`。默认true时，`offsetX/offsetY`以未旋转的实体绘制矩形左下角为基准，单位为实体缩放后的源像素（尚未乘世界缩放）。系统使用`Render`的实际绘制偏移、原点、缩放和旋转角度把此点转换到世界坐标，适用于船只等绕自定义原点旋转的实体。关闭该选项或实体没有`Render`时，使用固定实体偏移：
 
 ```text
 (Pos.x + offsetX, Pos.y + offsetY) * WORLD_SCALE

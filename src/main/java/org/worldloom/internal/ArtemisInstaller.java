@@ -169,7 +169,7 @@ public final class ArtemisInstaller {
             new EntityFactory());
         builder.with(
             WorldConfigurationBuilder.Priority.LOWEST,
-            new PointLightSystem());
+            new PointLightSystem(config.getWorldScale()));
         builder.with(
             WorldConfigurationBuilder.Priority.LOWEST,
             new LightSystem(config.isLegacyBox2dLightsEnabled()));

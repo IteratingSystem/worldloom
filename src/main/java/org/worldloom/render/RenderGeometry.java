@@ -4,6 +4,7 @@ import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.math.Vector2;
 import org.worldloom.component.Pos;
 import org.worldloom.component.Render;
 
@@ -11,6 +12,20 @@ import org.worldloom.component.Render;
 public final class RenderGeometry {
     /** 工具类无需创建实例。 */
     private RenderGeometry() { }
+
+    /** 将以源像素表示的实体灯光偏移转换为世界坐标；开启跟随时以底层精灵的实际绘制原点旋转。 */
+    public static Vector2 lightPosition(Pos pos, Render render, float offsetX, float offsetY,
+                                        boolean followRotation, float worldScale, Vector2 out) {
+        if (!followRotation || render == null) {
+            return out.set((pos.x + offsetX) * worldScale, (pos.y + offsetY) * worldScale);
+        }
+        // SpriteBatch先缩放相对origin的顶点，再绕未缩放的origin旋转。
+        float x = (offsetX - render.originX * render.scaleWidth) * worldScale;
+        float y = (offsetY - render.originY * render.scaleHeight) * worldScale;
+        float pivotX = (pos.x + render.offsetX) * worldScale + render.originX;
+        float pivotY = (pos.y + render.offsetY) * worldScale + render.originY;
+        return out.set(x, y).rotateDeg(render.rotation).add(pivotX, pivotY);
+    }
 
     /** 使用引擎既有原点与缩放约定绘制一层精灵。 */
     public static void draw(Batch batch, Render render, Pos pos, TextureRegion region,

@@ -527,6 +527,11 @@
                 "value": 32
             },
             {
+                "name": "followRotation",
+                "type": "bool",
+                "value": true
+            },
+            {
                 "name": "offsetX",
                 "type": "float",
                 "value": 0
@@ -630,6 +635,11 @@
                 "name": "height",
                 "type": "float",
                 "value": 64
+            },
+            {
+                "name": "followRotation",
+                "type": "bool",
+                "value": true
             },
             {
                 "name": "offsetX",

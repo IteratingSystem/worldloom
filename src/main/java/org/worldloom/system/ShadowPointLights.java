@@ -8,7 +8,10 @@ import com.artemis.ComponentMapper;
 import com.artemis.utils.IntBag;
 import org.worldloom.component.Pos;
 import org.worldloom.component.Inert;
+import org.worldloom.component.Render;
 import org.worldloom.render.MapVisibility;
+import org.worldloom.render.RenderGeometry;
+import com.badlogic.gdx.math.Vector2;
 
 /** 观察图点光的生命周期与逐灯绘制；物理世界及RayHandler均由外部系统持有。 */
 final class ShadowPointLights {
@@ -16,11 +19,13 @@ final class ShadowPointLights {
     private final float worldScale;
     private final RayHandler pointRayHandler;
     private final ComponentMapper<Pos> mPos;
+    private final ComponentMapper<Render> mRender;
     private final ComponentMapper<org.worldloom.component.TopDownPointLight> mTopDownPointLight;
     private final EntitySubscription pointLightSubscription;
 
     private final IntBag viewedLights = new IntBag();
     private final com.badlogic.gdx.math.Rectangle viewBounds = new com.badlogic.gdx.math.Rectangle();
+    private final Vector2 lightPosition = new Vector2();
 
     /** 只订阅现有实体，后台地图灯光不创建渲染资源。 */
     ShadowPointLights(World world, float scale, RayHandler handler) {
@@ -28,6 +33,7 @@ final class ShadowPointLights {
         worldScale = scale;
         pointRayHandler = handler;
         mPos = world.getMapper(Pos.class);
+        mRender = world.getMapper(Render.class);
         mTopDownPointLight = world.getMapper(org.worldloom.component.TopDownPointLight.class);
         pointLightSubscription = world.getAspectSubscriptionManager().get(
             Aspect.all(Pos.class, org.worldloom.component.TopDownPointLight.class).exclude(Inert.class));
@@ -70,8 +76,10 @@ final class ShadowPointLights {
             Pos pos = mPos.get(entityId);
             org.worldloom.component.TopDownPointLight component =
                 mTopDownPointLight.get(entityId);
-            float x = worldScale * (pos.x + component.offsetX);
-            float y = worldScale * (pos.y + component.offsetY);
+            RenderGeometry.lightPosition(pos, mRender.get(entityId), component.offsetX, component.offsetY,
+                component.followRotation, worldScale, lightPosition);
+            float x = lightPosition.x;
+            float y = lightPosition.y;
             float radius = component.light == null ? Math.max(0.01f, component.distance * worldScale)
                 : component.light.getDistance();
             if (!MapVisibility.inViewedMap(world, entityId) || !component.onOff || !affectsView(x, y, radius)) {
@@ -84,13 +92,10 @@ final class ShadowPointLights {
                 component.light = new org.worldloom.light.TopDownPointLight(
                     pointRayHandler, Math.max(3, component.rays), component.color,
                     Math.max(0.01f, component.distance * worldScale),
-                    worldScale * (pos.x + component.offsetX),
-                    worldScale * (pos.y + component.offsetY),
+                    x, y,
                     Math.max(0.01f, component.height * worldScale));
             }
-            component.light.setPosition(
-                worldScale * (pos.x + component.offsetX),
-                worldScale * (pos.y + component.offsetY));
+            component.light.setPosition(x, y);
             component.light.setActive(false);
             viewedLights.add(entityId);
         }
