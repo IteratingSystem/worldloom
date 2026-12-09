@@ -17,6 +17,7 @@ uniform vec2 u_entityId;
 uniform float u_heightRange;
 uniform float u_footY;
 uniform float u_pointMode;
+uniform float u_ownLight;
 uniform vec2 u_shadowDirection;
 uniform float u_sunShadowLengthScale;
 uniform vec2 u_lightPosition;
@@ -60,6 +61,11 @@ void main() {
     float alpha = texture2D(u_texture, v_texCoords).a * v_color.a;
     if (alpha < 0.01) {
         discard;
+    }
+    // 所属实体接收本灯照明，仍参与地面及其它实体的投影。
+    if (u_pointMode > 0.5 && u_ownLight > 0.5) {
+        gl_FragColor = vec4(0.0, 0.0, 0.0, alpha);
+        return;
     }
     float shadow = 0.0;
     if (u_pointMode < 0.5) {
@@ -106,5 +112,6 @@ void main() {
             obstacleHeight - rayHeight);
         shadow = max(shadow, occlusion);
     }
-    gl_FragColor = vec4(shadow * alpha);
+    // 点光接收遮罩使用预乘alpha，按可见轮廓覆盖背后的阴影。
+    gl_FragColor = vec4(vec3(shadow * alpha), mix(shadow * alpha, alpha, u_pointMode));
 }

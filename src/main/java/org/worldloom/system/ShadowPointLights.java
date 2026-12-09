@@ -101,8 +101,9 @@ final class ShadowPointLights {
         }
     }
 
-    /** 合成观察图所有灯光的影响，屏外光源仍可照亮视域内区域。 */
-    void render(com.badlogic.gdx.graphics.OrthographicCamera camera, java.util.function.Consumer<org.worldloom.light.TopDownShadowLight> composite) {
+    /** 逐灯传递所属实体与光源，屏外光源仍可照亮视域内区域。 */
+    void render(com.badlogic.gdx.graphics.OrthographicCamera camera,
+                java.util.function.ObjIntConsumer<org.worldloom.light.TopDownShadowLight> composite) {
         IntBag entities = viewedLights;
         int[] ids = entities.getData();
         pointRayHandler.setCombinedMatrix(camera);
@@ -117,7 +118,7 @@ final class ShadowPointLights {
                 pointRayHandler.update();
                 pointRayHandler.prepareRender();
                 try {
-                    composite.accept(component.light);
+                    composite.accept(component.light, ids[i]);
                 } finally {
                     component.light.setActive(false);
                 }

@@ -259,7 +259,7 @@ public class TopDownShadowSystem extends BaseSystem {
 
             if (sunEnabled) {
                 renderSunShadowMap();
-                renderShadowMasks(sunLight);
+                renderShadowMasks(sunLight, -1);
                 compositePass.sun(buffers, shadowView, shadowTime);
             }
             if (hasPointLights) compositePass.captureSceneColor();
@@ -280,8 +280,8 @@ public class TopDownShadowSystem extends BaseSystem {
         try {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
             resizePointBuffersIfNeeded();
-            pointLights.render(cameraSystem.camera, light -> {
-                renderShadowMasks(light);
+            pointLights.render(cameraSystem.camera, (light, ownerId) -> {
+                renderShadowMasks(light, ownerId);
                 compositePass.point(buffers, shadowView, shadowTime, pointRayHandler.getLightMapTexture());
             });
         } finally {
@@ -575,9 +575,9 @@ public class TopDownShadowSystem extends BaseSystem {
             ((encoded >>> 8) & 0xff) / 255f);
     }
 
-    private void renderShadowMasks(TopDownShadowLight light) {
+    private void renderShadowMasks(TopDownShadowLight light, int ownerId) {
         renderGroundShadowMask(light);
-        renderReceiverShadowMask(light);
+        renderReceiverShadowMask(light, ownerId);
     }
 
     private void renderGroundShadowMask(TopDownShadowLight light) {
@@ -628,12 +628,18 @@ public class TopDownShadowSystem extends BaseSystem {
         }
     }
 
-    private void renderReceiverShadowMask(TopDownShadowLight light) {
+    private void renderReceiverShadowMask(TopDownShadowLight light, int ownerId) {
         buffers.receiverShadowMask.begin();
         clearBuffer();
         Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendEquation(GL_MAX_BLEND_EQUATION);
-        Gdx.gl.glBlendFunc(GL20.GL_ONE, GL20.GL_ONE);
+        if (light.isDirectional()) {
+            Gdx.gl.glBlendEquation(GL_MAX_BLEND_EQUATION);
+            Gdx.gl.glBlendFunc(GL20.GL_ONE, GL20.GL_ONE);
+        } else {
+            // 点光按接收者绘制顺序覆盖阴影，发光体的零阴影也能覆盖背后的轮廓。
+            Gdx.gl.glBlendEquation(GL20.GL_FUNC_ADD);
+            spriteBatch.setBlendFunction(GL20.GL_ONE, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        }
         spriteBatch.setProjectionMatrix(cameraSystem.camera.combined);
         spriteBatch.setShader(receiverShader);
         spriteBatch.begin();
@@ -653,10 +659,12 @@ public class TopDownShadowSystem extends BaseSystem {
             int entityId = visibleReceivers.get(i);
             receiverShader.setUniformf("u_footY", getFootY(entityId));
             setEntityIdUniform(receiverShader, entityId);
+            receiverShader.setUniformf("u_ownLight", entityId == ownerId ? 1f : 0f);
             drawEntity(entityId);
             spriteBatch.flush();
         }
         spriteBatch.end();
+        spriteBatch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         spriteBatch.setShader(null);
         Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
         Gdx.gl.glBlendEquation(GL20.GL_FUNC_ADD);
