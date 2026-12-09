@@ -9,7 +9,7 @@ import java.nio.IntBuffer;
 /** 阴影阶段的视口与GL纹理状态；不拥有相机或纹理，成对捕获/恢复。 */
 final class ShadowView {
     private final IntBuffer glStateBuffer = BufferUtils.newIntBuffer(1);
-    private final int[] previousTextureBindings = new int[4];
+    private final int[] previousTextureBindings = new int[5];
     private float shadowCameraOriginalX, shadowCameraOriginalY;
     private float shadowUvOffsetX, shadowUvOffsetY;
     private boolean shadowCameraActive;
@@ -77,7 +77,7 @@ final class ShadowView {
         return activeTexture;
     }
 
-    /** 恢复本次阴影阶段占用的四个纹理单元。 */
+    /** 恢复本次阴影阶段占用的纹理单元。 */
     void restoreTextureBindings(int activeTexture) {
         for (int unit = 0; unit < previousTextureBindings.length; unit++) {
             Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0 + unit);

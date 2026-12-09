@@ -714,6 +714,8 @@ WorldloomEngine engine = Worldloom.engineBuilder()
 
 `TopDownShadowSystem` 使用同一套纹理高度投影处理太阳光和点光源。太阳光只产生阴影；`TopDownPointLight` 使用 box2dlights 生成实际光照，同时使用纹理高度生成阴影。系统逐个渲染并累加点光源，因此不同点光源的阴影不会错误遮挡其他点光源。
 
+4.25.10 起，有可见俯视角点光时复制环境光合成前的场景颜色。逐灯按“场景原色 × box2dlights 光照 RGB × 阴影可见度”贡献光照，与传统 diffuse 点光的材质颜色响应一致。光照贡献累加到环境光后的世界目标，保留原画面 alpha；场景颜色纹理按世界缓冲尺寸复用，采样使用主视口 UV，阴影和灯光图仍使用对齐后的 UV。
+
 太阳轨迹与阴影渲染使用不同配置：
 
 ```java
@@ -1699,5 +1701,6 @@ int correct = PixelPalette.countMatches(target, paintedIndices);
 - 4.25.5：TileAnimSystem 对暂停动画不查询帧；播放时推进时间后仅采样一次，仍由业务显式设置暂停时的显示帧。
 - 4.25.6：RenderUISystem 销毁世界时释放实现 Disposable 的注册UI资源，避免页面自有FBO和纹理跨世界残留。
 - 4.25.7：MapManager按图集唯一图块修补纹理采样边缘，避免扩容地图初始化时按每个瓦片重复处理造成窗口短暂未响应。
+- 4.25.10：俯视角点光采用场景颜色参与漫反射合成，减少暗色材质上的白雾感。
 - 4.25.9：略过小型纯静态后台图的物理子步。
 - 4.25.8：`combineTileShapes=false` 时按含碰撞对象的瓦片坐标解析物理层，保持原始形状语义并跳过空瓦片的对象遍历。

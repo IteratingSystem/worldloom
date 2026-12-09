@@ -3,6 +3,7 @@ precision mediump float;
 #endif
 varying vec2 v_texCoords;
 uniform sampler2D u_lightMap;
+uniform sampler2D u_sceneColor;
 uniform sampler2D u_groundShadow;
 uniform sampler2D u_entityMask;
 uniform sampler2D u_receiverShadow;
@@ -30,13 +31,12 @@ void main() {
         gl_FragColor = vec4(0.0);
         return;
     }
-    float intensity = light.a >= 0.001 ? light.a : rgbIntensity;
     float entity = texture2D(u_entityMask, shadowUv).r;
     float ground = softShadow(u_groundShadow, shadowUv)
         * (1.0 - entity);
     float receiver = softShadow(u_receiverShadow, shadowUv);
     float visibility = 1.0 - max(ground, receiver);
-    gl_FragColor = vec4(
-        light.rgb * intensity * visibility,
-        intensity * visibility);
+    // box2dlights的RGB已经包含光源衰减；使用原场景颜色计算漫反射贡献。
+    vec3 albedo = texture2D(u_sceneColor, v_texCoords).rgb;
+    gl_FragColor = vec4(albedo * light.rgb * visibility, 0.0);
 }

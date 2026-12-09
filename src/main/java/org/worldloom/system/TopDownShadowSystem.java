@@ -256,6 +256,7 @@ public class TopDownShadowSystem extends BaseSystem {
                 renderShadowMasks(sunLight);
                 compositePass.sun(buffers, shadowView, shadowTime);
             }
+            if (hasPointLights) compositePass.captureSceneColor();
         } finally {
             try { shadowView.endCamera(cameraSystem.camera); }
             finally { shadowView.restoreTextureBindings(previousActiveTexture); }
@@ -982,6 +983,9 @@ public class TopDownShadowSystem extends BaseSystem {
         java.util.Arrays.fill(volumeSliceMeshes, null);
         opaqueRegions.clear();
         try { disposeBuffers(); }
-        finally { while (renderResources.notEmpty()) renderResources.pop().dispose(); }
+        finally {
+            try { if (compositePass != null) compositePass.dispose(); }
+            finally { while (renderResources.notEmpty()) renderResources.pop().dispose(); }
+        }
     }
 }

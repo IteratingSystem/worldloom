@@ -3,16 +3,18 @@ package org.worldloom.system;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Mesh;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import org.worldloom.light.TopDownShadowConfig;
 
-/** 最终日光/点光合成阶段；借用系统资源，不分配或释放FBO、网格及Shader。 */
+/** 最终日光/点光合成阶段，独占环境光前的场景颜色副本。 */
 final class ShadowCompositePass {
     private final PixelPerfectRenderSystem pixelPerfectRenderSystem;
     private final TopDownShadowConfig config;
     private final Mesh screenQuad;
     private final ShaderProgram sunCompositeShader, pointCompositeShader;
+    private Texture sceneColor;
 
     /** 借用已成功构建的渲染资源，所有权仍在TopDownShadowSystem。 */
     ShadowCompositePass(PixelPerfectRenderSystem target, TopDownShadowConfig config, Mesh quad,
@@ -36,11 +38,34 @@ final class ShadowCompositePass {
         finishComposite();
     }
 
-    /** 环境光之后以加法混合单个点光源，不改变遮挡判定。 */
+    /** 在环境光前复制世界颜色，供逐灯合成读取，不在写入目标时采样其自身纹理。 */
+    void captureSceneColor() {
+        pixelPerfectRenderSystem.resumeWorldTarget();
+        int width = pixelPerfectRenderSystem.getRenderWidth();
+        int height = pixelPerfectRenderSystem.getRenderHeight();
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
+        if (sceneColor == null || sceneColor.getWidth() != width || sceneColor.getHeight() != height) {
+            Texture next = new Texture(width, height, Pixmap.Format.RGBA8888);
+            try {
+                next.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+            } catch (RuntimeException | Error failure) {
+                next.dispose();
+                throw failure;
+            }
+            Texture previous = sceneColor;
+            sceneColor = next;
+            if (previous != null) previous.dispose();
+        }
+        sceneColor.bind(0);
+        Gdx.gl.glCopyTexSubImage2D(GL20.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    }
+
+    /** 环境光后累加物体颜色乘以本灯照度及阴影可见度，保留世界透明度。 */
     void point(ShadowBuffers buffers, ShadowView view, float time, Texture lightMap) {
         pixelPerfectRenderSystem.resumeWorldTarget();
         Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_ONE, GL20.GL_ONE);
+        Gdx.gl.glBlendFuncSeparate(GL20.GL_ONE, GL20.GL_ONE, GL20.GL_ZERO, GL20.GL_ONE);
+        sceneColor.bind(4);
         buffers.receiverShadowMask.getColorBufferTexture().bind(3);
         buffers.entityMask.getColorBufferTexture().bind(2);
         buffers.groundShadowMask.getColorBufferTexture().bind(1);
@@ -50,9 +75,18 @@ final class ShadowCompositePass {
         pointCompositeShader.setUniformi("u_groundShadow", 1);
         pointCompositeShader.setUniformi("u_entityMask", 2);
         pointCompositeShader.setUniformi("u_receiverShadow", 3);
+        pointCompositeShader.setUniformi("u_sceneColor", 4);
         view.applyUniforms(pointCompositeShader, time);
         screenQuad.render(pointCompositeShader, GL20.GL_TRIANGLE_FAN);
         finishComposite();
+    }
+
+    /** 释放本阶段创建的场景颜色副本。 */
+    void dispose() {
+        if (sceneColor != null) {
+            sceneColor.dispose();
+            sceneColor = null;
+        }
     }
 
     /** 绑定三张日光遮罩并写入统一视口参数。 */
