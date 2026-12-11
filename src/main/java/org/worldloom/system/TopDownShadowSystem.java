@@ -262,7 +262,7 @@ public class TopDownShadowSystem extends BaseSystem {
             if (sunEnabled) {
                 renderSunShadowMap();
                 renderShadowMasks(sunLight, -1, -1);
-                compositePass.sun(buffers, shadowView, shadowTime);
+                compositePass.sun(buffers, shadowView);
             }
             if (hasPointLights) compositePass.captureSceneColor();
         } finally {
@@ -285,7 +285,7 @@ public class TopDownShadowSystem extends BaseSystem {
             pointLights.render(cameraSystem.camera, (component, ownerId) -> {
                 int excludedCaster = component.castOwnShadow ? -1 : ownerId;
                 renderShadowMasks(component.light, ownerId, excludedCaster);
-                compositePass.point(buffers, shadowView, shadowTime, pointRayHandler.getLightMapTexture());
+                compositePass.point(buffers, shadowView, pointRayHandler.getLightMapTexture());
             });
         } finally {
             try { shadowView.endCamera(cameraSystem.camera); }
@@ -445,47 +445,43 @@ public class TopDownShadowSystem extends BaseSystem {
             * cameraSystem.camera.zoom * 0.5f;
         float centerX = cameraSystem.camera.position.x;
         float centerY = cameraSystem.camera.position.y;
-        float minimumU = Float.POSITIVE_INFINITY;
-        float maximumU = Float.NEGATIVE_INFINITY;
-        float minimumV = Float.POSITIVE_INFINITY;
-        float maximumV = Float.NEGATIVE_INFINITY;
-        float minimumDepth = Float.POSITIVE_INFINITY;
-        float maximumDepth = Float.NEGATIVE_INFINITY;
-        for (int xIndex = 0; xIndex < 2; xIndex++) {
-            float x = centerX + (xIndex == 0 ? -halfWidth : halfWidth);
-            for (int yIndex = 0; yIndex < 2; yIndex++) {
-                float y = centerY + (yIndex == 0 ? -halfHeight : halfHeight);
-                for (int zIndex = 0; zIndex < 2; zIndex++) {
-                    float z = zIndex == 0 ? 0f : config.getHeightRange();
-                    float u = x * lightAxisU.x + y * lightAxisU.y;
-                    float v = x * lightAxisV.x + y * lightAxisV.y
-                        + z * lightAxisV.z;
-                    float depth = x * lightAxisDepth.x
-                        + y * lightAxisDepth.y + z * lightAxisDepth.z;
-                    minimumU = Math.min(minimumU, u);
-                    maximumU = Math.max(maximumU, u);
-                    minimumV = Math.min(minimumV, v);
-                    maximumV = Math.max(maximumV, v);
-                    minimumDepth = Math.min(minimumDepth, depth);
-                    maximumDepth = Math.max(maximumDepth, depth);
-                }
-            }
-        }
+        float halfHeightRange = config.getHeightRange() * 0.5f;
+        // 直接从视域尺寸计算光空间范围，避免相机移动时浮点相减改变纹素大小。
+        float centerU = centerX * lightAxisU.x + centerY * lightAxisU.y;
+        float centerV = centerX * lightAxisV.x + centerY * lightAxisV.y
+            + halfHeightRange * lightAxisV.z;
+        float centerDepth = centerX * lightAxisDepth.x + centerY * lightAxisDepth.y
+            + halfHeightRange * lightAxisDepth.z;
+        float halfU = projectedHalfExtent(lightAxisU, halfWidth, halfHeight, halfHeightRange);
+        float halfV = projectedHalfExtent(lightAxisV, halfWidth, halfHeight, halfHeightRange);
+        float halfDepth = projectedHalfExtent(lightAxisDepth, halfWidth, halfHeight, halfHeightRange);
         float worldPerTexel = Math.max(
             cameraSystem.camera.viewportWidth * cameraSystem.camera.zoom
                 / Math.max(1, bufferWidth),
             cameraSystem.camera.viewportHeight * cameraSystem.camera.zoom
                 / Math.max(1, bufferHeight));
         float uvPadding = Math.max(2f, worldPerTexel * 2f);
-        lightUvMinX = minimumU - uvPadding;
-        lightUvMinY = minimumV - uvPadding;
-        lightUvSizeX = Math.max(1f, maximumU - minimumU + uvPadding * 2f);
-        lightUvSizeY = Math.max(1f, maximumV - minimumV + uvPadding * 2f);
+        // 额外预留一个光空间纹素，向下吸附原点后仍覆盖原来的完整范围。
+        float texelU = Math.max(1f, 2f * (halfU + uvPadding)) / Math.max(1, bufferWidth - 1);
+        float texelV = Math.max(1f, 2f * (halfV + uvPadding)) / Math.max(1, bufferHeight - 1);
+        lightUvSizeX = texelU * bufferWidth;
+        lightUvSizeY = texelV * bufferHeight;
+        float minimumU = centerU - halfU - uvPadding;
+        float minimumV = centerV - halfV - uvPadding;
+        lightUvMinX = bufferWidth > 1 ? (float) (Math.floor((double) minimumU / texelU) * texelU) : minimumU;
+        lightUvMinY = bufferHeight > 1 ? (float) (Math.floor((double) minimumV / texelV) * texelV) : minimumV;
         float rayReach = config.getHeightRange() / Math.max(sine, 0.05f);
-        lightDepthMin = minimumDepth - rayReach - uvPadding;
-        lightDepthMax = maximumDepth + rayReach + uvPadding;
+        float depthExtent = halfDepth + rayReach + uvPadding;
+        lightDepthMin = centerDepth - depthExtent;
+        lightDepthMax = centerDepth + depthExtent;
         lightDepthBias = Math.max(0.35f, worldPerTexel * 0.75f)
             / (lightDepthMax - lightDepthMin);
+    }
+
+    /** 视域长方体在指定光空间轴上的半范围，独立于相机位置。 */
+    private float projectedHalfExtent(Vector3 axis, float halfWidth, float halfHeight, float halfHeightRange) {
+        return Math.abs(axis.x) * halfWidth + Math.abs(axis.y) * halfHeight
+            + Math.abs(axis.z) * halfHeightRange;
     }
 
     private void renderVolumeEntity(int entityId) {

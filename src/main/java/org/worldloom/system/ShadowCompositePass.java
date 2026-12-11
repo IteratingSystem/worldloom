@@ -27,11 +27,11 @@ final class ShadowCompositePass {
     }
 
     /** 以普通透明混合合成日光遮罩，继续使用既有世界渲染目标。 */
-    void sun(ShadowBuffers buffers, ShadowView view, float time) {
+    void sun(ShadowBuffers buffers, ShadowView view) {
         pixelPerfectRenderSystem.resumeWorldTarget();
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        bindCompositeMasks(buffers, view, time, sunCompositeShader);
+        bindCompositeMasks(buffers, view, sunCompositeShader);
         sunCompositeShader.setUniformf(
             "u_shadowOpacity", config.getSunShadowOpacity());
         screenQuad.render(sunCompositeShader, GL20.GL_TRIANGLE_FAN);
@@ -61,7 +61,7 @@ final class ShadowCompositePass {
     }
 
     /** 环境光后累加物体颜色乘以本灯照度及阴影可见度，保留世界透明度。 */
-    void point(ShadowBuffers buffers, ShadowView view, float time, Texture lightMap) {
+    void point(ShadowBuffers buffers, ShadowView view, Texture lightMap) {
         pixelPerfectRenderSystem.resumeWorldTarget();
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFuncSeparate(GL20.GL_ONE, GL20.GL_ONE, GL20.GL_ZERO, GL20.GL_ONE);
@@ -76,7 +76,7 @@ final class ShadowCompositePass {
         pointCompositeShader.setUniformi("u_entityMask", 2);
         pointCompositeShader.setUniformi("u_receiverShadow", 3);
         pointCompositeShader.setUniformi("u_sceneColor", 4);
-        view.applyUniforms(pointCompositeShader, time);
+        view.applyUniforms(pointCompositeShader);
         screenQuad.render(pointCompositeShader, GL20.GL_TRIANGLE_FAN);
         finishComposite();
     }
@@ -90,7 +90,7 @@ final class ShadowCompositePass {
     }
 
     /** 绑定三张日光遮罩并写入统一视口参数。 */
-    private void bindCompositeMasks(ShadowBuffers buffers, ShadowView view, float time, ShaderProgram shader) {
+    private void bindCompositeMasks(ShadowBuffers buffers, ShadowView view, ShaderProgram shader) {
         buffers.receiverShadowMask.getColorBufferTexture().bind(2);
         buffers.entityMask.getColorBufferTexture().bind(1);
         buffers.groundShadowMask.getColorBufferTexture().bind(0);
@@ -98,7 +98,7 @@ final class ShadowCompositePass {
         shader.setUniformi("u_groundShadow", 0);
         shader.setUniformi("u_entityMask", 1);
         shader.setUniformi("u_receiverShadow", 2);
-        view.applyUniforms(shader, time);
+        view.applyUniforms(shader);
     }
 
     /** 结束合成，恢复默认活动纹理单元并关闭混合。 */

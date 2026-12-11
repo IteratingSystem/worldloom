@@ -8,14 +8,13 @@ uniform sampler2D u_receiverShadow;
 uniform vec2 u_shadowTexel;
 uniform vec2 u_shadowUvOffset;
 uniform float u_shadowOpacity;
-uniform float u_time;
+uniform vec2 u_shadowTexelOrigin;
 
 float softShadow(sampler2D textureSampler, vec2 uv) {
-    float phase = dot(floor(uv * vec2(120.0, 68.0)),
-        vec2(0.067, 0.113));
-    vec2 jitter = vec2(
-        sin(u_time * 1.7 + phase),
-        cos(u_time * 1.3 + phase)) * u_shadowTexel * 0.65;
+    // 以世界纹素坐标确定柔化方向，移动相机时同一世界位置的采样保持稳定。
+    vec2 worldTexel = u_shadowTexelOrigin + uv / u_shadowTexel;
+    float phase = dot(worldTexel / 8.0, vec2(0.067, 0.113));
+    vec2 jitter = vec2(sin(phase), cos(phase)) * u_shadowTexel * 0.65;
     float center = texture2D(textureSampler, uv).r;
     float positive = texture2D(textureSampler, uv + jitter).r;
     float negative = texture2D(textureSampler, uv - jitter).r;

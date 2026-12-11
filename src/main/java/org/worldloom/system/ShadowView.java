@@ -12,6 +12,7 @@ final class ShadowView {
     private final int[] previousTextureBindings = new int[5];
     private float shadowCameraOriginalX, shadowCameraOriginalY;
     private float shadowUvOffsetX, shadowUvOffsetY;
+    private float shadowTexelOriginX, shadowTexelOriginY;
     private boolean shadowCameraActive;
     private int bufferWidth, bufferHeight;
 
@@ -35,6 +36,9 @@ final class ShadowView {
         float texelY = viewHeight / bufferHeight;
         float shadowX = snapDown(shadowCameraOriginalX, texelX);
         float shadowY = snapDown(shadowCameraOriginalY, texelY);
+        // 缓冲左下角相对于世界原点的纹素坐标，供柔化采样保持固定相位。
+        shadowTexelOriginX = shadowX / texelX - bufferWidth * 0.5f;
+        shadowTexelOriginY = shadowY / texelY - bufferHeight * 0.5f;
         shadowUvOffsetX = (shadowCameraOriginalX - shadowX) / viewWidth;
         shadowUvOffsetY = (shadowCameraOriginalY - shadowY) / viewHeight;
         camera.position.set(
@@ -94,12 +98,12 @@ final class ShadowView {
         return glStateBuffer.get(0);
     }
 
-    /** 将阴影视口的纹素大小及相对主相机偏移写入合成Shader。 */
-    void applyUniforms(ShaderProgram shader, float shadowTime) {
+    /** 写入阴影纹素大小、相对主相机偏移及世界纹素原点。 */
+    void applyUniforms(ShaderProgram shader) {
         shader.setUniformf("u_shadowTexel",
             1f / bufferWidth, 1f / bufferHeight);
         shader.setUniformf("u_shadowUvOffset",
             shadowUvOffsetX, shadowUvOffsetY);
-        shader.setUniformf("u_time", shadowTime);
+        shader.setUniformf("u_shadowTexelOrigin", shadowTexelOriginX, shadowTexelOriginY);
     }
 }
