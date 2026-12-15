@@ -57,6 +57,8 @@ public class TopDownShadowSystem extends BaseSystem {
     private final IntArray visibleReceivers = new IntArray();
     private final Rectangle receiverView = new Rectangle();
     private final Rectangle receiverBounds = new Rectangle();
+    private final Rectangle entityBounds = new Rectangle();
+    private final Rectangle heightMapBounds = new Rectangle();
     private final com.badlogic.gdx.utils.Array<ShadowOrder> shadowOrder = new com.badlogic.gdx.utils.Array<>();
     private final com.badlogic.gdx.utils.Array<ShadowOrder> shadowOrderSlots = new com.badlogic.gdx.utils.Array<>();
     private final Vector2 lightDirection = new Vector2();
@@ -79,6 +81,7 @@ public class TopDownShadowSystem extends BaseSystem {
         }
     }
     private ShadowBuffers buffers;
+    private ShadowBuffers.HeightMap heightMap;
     // -2表示本帧高度图尚未生成，-1表示包含全部接收者的高度。
     private int heightMapExcludedEntity = -2;
     private int pointBufferWidth, pointBufferHeight;
@@ -112,6 +115,7 @@ public class TopDownShadowSystem extends BaseSystem {
     private ShaderProgram depthExpandShader;
     private int bufferWidth;
     private int bufferHeight;
+    private int maxTextureSize;
     private float shadowTime;
     private float lightUvMinX;
     private float lightUvMinY;
@@ -146,6 +150,7 @@ public class TopDownShadowSystem extends BaseSystem {
 
     @Override
     protected void initialize() {
+        maxTextureSize = shadowView.maxTextureSize();
         shadowSubscription = world.getAspectSubscriptionManager().get(
             Aspect.all(Render.class, Pos.class, ZIndex.class, TopDownShadow.class)
                 .exclude(Inert.class));
@@ -256,7 +261,14 @@ public class TopDownShadowSystem extends BaseSystem {
         try {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
             sortShadowEntities();
-            collectVisibleReceivers();
+            collectVisibleReceivers(sunEnabled);
+            int heightWidth = ShadowView.heightMapSize(bufferWidth, receiverView.width,
+                receiverView.x - heightMapBounds.x,
+                heightMapBounds.x + heightMapBounds.width - (receiverView.x + receiverView.width), maxTextureSize);
+            int heightHeight = ShadowView.heightMapSize(bufferHeight, receiverView.height,
+                receiverView.y - heightMapBounds.y,
+                heightMapBounds.y + heightMapBounds.height - (receiverView.y + receiverView.height), maxTextureSize);
+            heightMap = buffers.fitHeightMap(heightWidth, heightHeight);
             renderEntityMask();
             heightMapExcludedEntity = -2;
 
@@ -321,25 +333,42 @@ public class TopDownShadowSystem extends BaseSystem {
             sortedShadowEntities.set(i, shadowOrder.get(i).entityId);
     }
 
-    /** 屏幕遮罩仅需实际可见接收者，投影者列表仍包含能从屏外投影的实体。 */
-    private void collectVisibleReceivers() {
+    /** 收集屏幕接收者，并为太阳的高度射线保留接收者在屏外的完整轮廓。 */
+    private void collectVisibleReceivers(boolean sunEnabled) {
         visibleReceivers.clear();
         RenderGeometry.viewBounds(cameraSystem.camera, receiverView);
+        heightMapBounds.set(receiverView);
+        float worldPerTexelY = receiverView.height / bufferHeight;
         for (int i = 0; i < sortedShadowEntities.size; i++) {
             int id = sortedShadowEntities.get(i);
             Render render = mRender.get(id);
             Pos pos = mPos.get(id);
             float height = getSoarHeight(id);
+            boolean visible = false;
             if (render.textureSheets == null || render.textureSheets.isEmpty()) {
-                RenderGeometry.bounds(render, pos, render.keyframe, height, worldScale, receiverBounds);
-                if (receiverView.overlaps(receiverBounds)) visibleReceivers.add(id);
+                RenderGeometry.bounds(render, pos, render.keyframe, height, worldScale, entityBounds);
+                visible = receiverView.overlaps(entityBounds);
             } else {
+                boolean firstSheet = true;
                 for (int sheet = 0; sheet < render.textureSheets.size; sheet++) {
                     TextureRegion region = render.textureSheets.get(sheet);
                     if (region == null) continue;
                     RenderGeometry.bounds(render, pos, region, height + sheet * render.sheetOffset, worldScale, receiverBounds);
-                    if (receiverView.overlaps(receiverBounds)) { visibleReceivers.add(id); break; }
+                    visible |= receiverView.overlaps(receiverBounds);
+                    if (firstSheet) entityBounds.set(receiverBounds);
+                    else entityBounds.merge(receiverBounds);
+                    firstSheet = false;
                 }
+            }
+            if (!visible) continue;
+            visibleReceivers.add(id);
+            if (sunEnabled) {
+                // 纵深扩展最多读两侧各16个半分辨率纹素，额外保留线性采样边缘。
+                float padding = Math.min(getMaximumShadowDepth(id) * 0.5f, 32f * worldPerTexelY)
+                    + 2f * worldPerTexelY;
+                entityBounds.y -= padding;
+                entityBounds.height += 2f * padding;
+                heightMapBounds.merge(entityBounds);
             }
         }
     }
@@ -377,9 +406,10 @@ public class TopDownShadowSystem extends BaseSystem {
 
     /** 仅重建本灯所需的高度图，保留被灯具覆盖的其它实体高度。 */
     private void renderHeightMap(int excludedEntity) {
-        buffers.heightMapSource.begin();
+        heightMap.source.begin();
         clearBuffer();
-        spriteBatch.setProjectionMatrix(cameraSystem.camera.combined);
+        spriteBatch.setProjectionMatrix(shadowView.heightMapProjection(cameraSystem.camera.combined,
+            heightMap.source.getWidth(), heightMap.source.getHeight()));
         spriteBatch.setShader(heightMapShader);
         spriteBatch.disableBlending();
         spriteBatch.begin();
@@ -397,8 +427,10 @@ public class TopDownShadowSystem extends BaseSystem {
         spriteBatch.end();
         spriteBatch.enableBlending();
         spriteBatch.setShader(null);
-        buffers.heightMapSource.end();
-        expandDepth(buffers.heightMapSource, buffers.heightMap);
+        heightMap.source.end();
+        float sourceTexelY = cameraSystem.camera.viewportHeight * cameraSystem.camera.zoom / bufferHeight;
+        expandDepth(heightMap.source, heightMap.downsample, heightMap.expanded,
+            sourceTexelY * heightMap.source.getHeight());
         heightMapExcludedEntity = excludedEntity;
     }
 
@@ -610,7 +642,8 @@ public class TopDownShadowSystem extends BaseSystem {
         Gdx.gl.glBlendEquation(GL20.GL_FUNC_ADD);
         Gdx.gl.glDisable(GL20.GL_BLEND);
         buffers.groundShadowSource.end();
-        expandDepth(buffers.groundShadowSource, buffers.groundShadowMask);
+        expandDepth(buffers.groundShadowSource, buffers.groundDownsampleBuffer, buffers.groundShadowMask,
+            cameraSystem.camera.viewportHeight * cameraSystem.camera.zoom);
     }
 
     private void renderSunGroundShadowMask() {
@@ -658,11 +691,14 @@ public class TopDownShadowSystem extends BaseSystem {
         receiverShader.setUniformi("u_sunShadowMap", 2);
         receiverShader.setUniformMatrix(
             "u_projTrans", cameraSystem.camera.combined);
+        receiverShader.setUniformMatrix("u_heightMapProjTrans",
+            shadowView.heightMapProjection(cameraSystem.camera.combined,
+                heightMap.source.getWidth(), heightMap.source.getHeight()));
         receiverShader.setUniformf("u_heightRange", config.getHeightRange());
         receiverShader.setUniformf("u_time", shadowTime);
         setLightUniforms(receiverShader, light);
         setLightSpaceUniforms(receiverShader);
-        buffers.heightMap.getColorBufferTexture().bind(1);
+        heightMap.expanded.getColorBufferTexture().bind(1);
         buffers.sunShadowMap.getColorBufferTexture().bind(2);
         Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
         for (int i = 0; i < visibleReceivers.size; i++) {
@@ -826,25 +862,25 @@ public class TopDownShadowSystem extends BaseSystem {
             * Math.abs(worldScale * mRender.get(entityId).scaleWidth) / 5f;
     }
 
-    private void expandDepth(FrameBuffer source, FrameBuffer target) {
-        downsampleDepth(source);
+    /** 按输入缓冲的实际世界高度执行纵深扩展，屏幕遮罩和扩展高度图各用自己的采样范围。 */
+    private void expandDepth(FrameBuffer source, FrameBuffer downsample, FrameBuffer target, float worldHeight) {
+        downsampleDepth(source, downsample);
         target.begin();
         clearBuffer();
         Gdx.gl.glDisable(GL20.GL_BLEND);
-        buffers.depthDownsampleBuffer.getColorBufferTexture().bind(0);
+        downsample.getColorBufferTexture().bind(0);
         depthExpandShader.bind();
         depthExpandShader.setUniformi("u_source", 0);
         depthExpandShader.setUniformf("u_heightRange", config.getHeightRange());
         depthExpandShader.setUniformf("u_texelY", 1f / target.getHeight());
-        depthExpandShader.setUniformf("u_worldPerTexelY",
-            cameraSystem.camera.viewportHeight * cameraSystem.camera.zoom
-                / target.getHeight());
+        depthExpandShader.setUniformf("u_worldPerTexelY", worldHeight / target.getHeight());
         screenQuad.render(depthExpandShader, GL20.GL_TRIANGLE_FAN);
         target.end();
     }
 
-    private void downsampleDepth(FrameBuffer source) {
-        buffers.depthDownsampleBuffer.begin();
+    /** 在调用方指定的同宽半高缓冲做纵向降采样。 */
+    private void downsampleDepth(FrameBuffer source, FrameBuffer target) {
+        target.begin();
         clearBuffer();
         Gdx.gl.glDisable(GL20.GL_BLEND);
         source.getColorBufferTexture().bind(0);
@@ -853,7 +889,7 @@ public class TopDownShadowSystem extends BaseSystem {
         depthDownsampleShader.setUniformf(
             "u_sourceTexelY", 1f / source.getHeight());
         screenQuad.render(depthDownsampleShader, GL20.GL_TRIANGLE_FAN);
-        buffers.depthDownsampleBuffer.end();
+        target.end();
     }
 
     private void drawEntity(int entityId) {
@@ -929,6 +965,7 @@ public class TopDownShadowSystem extends BaseSystem {
     /** 退出或初始化失败时释放当前集合，不修改共享渲染资源。 */
     private void disposeBuffers() {
         if (buffers != null) { buffers.dispose(); buffers = null; }
+        heightMap = null;
         bufferWidth = bufferHeight = pointBufferWidth = pointBufferHeight = 0;
     }
 

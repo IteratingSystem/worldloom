@@ -12,7 +12,7 @@ varying float v_receiverHeight;
 uniform sampler2D u_texture;
 uniform sampler2D u_heightMap;
 uniform sampler2D u_sunShadowMap;
-uniform mat4 u_projTrans;
+uniform mat4 u_heightMapProjTrans;
 uniform vec2 u_entityId;
 uniform float u_heightRange;
 uniform float u_footY;
@@ -94,7 +94,7 @@ void main() {
             v_receiverHeight, u_lightHeight, progress);
         float rayHeight = mix(
             sunRayHeight, pointRayHeight, u_pointMode);
-        vec4 sampleClip = u_projTrans
+        vec4 sampleClip = u_heightMapProjTrans
             * vec4(sampleWorld, 0.0, 1.0);
         vec2 sampleUv = sampleClip.xy / sampleClip.w * 0.5 + 0.5;
         float inside = step(0.0, sampleUv.x)

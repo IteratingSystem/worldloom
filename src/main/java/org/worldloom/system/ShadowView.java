@@ -3,6 +3,7 @@ package org.worldloom.system;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
+import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.utils.BufferUtils;
 import java.nio.IntBuffer;
 
@@ -15,6 +16,8 @@ final class ShadowView {
     private float shadowTexelOriginX, shadowTexelOriginY;
     private boolean shadowCameraActive;
     private int bufferWidth, bufferHeight;
+    private final Matrix4 heightMapProjection = new Matrix4();
+    private final Matrix4 heightMapClipScale = new Matrix4();
 
     /**
      * 将阴影视图对齐到阴影缓冲自身的纹素网格。
@@ -58,6 +61,24 @@ final class ShadowView {
         camera.update();
         shadowCameraActive = false;
     }
+
+    /** 只扩展高度图的裁剪范围，保留同一相机中心和每个源纹素覆盖的世界距离。 */
+    Matrix4 heightMapProjection(Matrix4 cameraProjection, int width, int height) {
+        return heightMapProjection.set(cameraProjection).mulLeft(heightMapClipScale.setToScaling(
+            (float) bufferWidth / width, (float) bufferHeight / height, 1f));
+    }
+
+    /** 以整纹素对称扩展高度范围，分档增长避免相机移动时反复分配。 */
+    static int heightMapSize(int screenSize, float worldSize, float lowerOverflow, float upperOverflow, int limit) {
+        float overflow = Math.max(lowerOverflow, upperOverflow);
+        if (overflow < 0.001f || worldSize <= 0f) return screenSize;
+        double padding = Math.ceil((overflow * screenSize / worldSize + 1f) / 32f) * 32d;
+        // 保持两侧对称，受 GPU 最大纹理尺寸约束。
+        return screenSize + 2 * (int) Math.min(padding, Math.max(0, (limit - screenSize) / 2));
+    }
+
+    /** 查询 GPU 允许的单边纹理尺寸，供高度缓冲扩展使用。 */
+    int maxTextureSize() { return getGlInteger(GL20.GL_MAX_TEXTURE_SIZE); }
 
     /** 对齐到不大于当前位置的缓冲纹素，避免阴影相机游移。 */
     private float snapDown(float value, float step) {
