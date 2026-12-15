@@ -123,6 +123,7 @@ public class TopDownShadowSystem extends BaseSystem {
     private final ShadowView shadowView = new ShadowView();
     private ShadowPointLights pointLights;
     private ShadowCompositePass compositePass;
+    private LightSystem lightSystem;
     public TopDownShadowSystem(float worldScale, TopDownShadowConfig config) {
         this(worldScale, config, new SunLightConfig());
     }
@@ -276,6 +277,8 @@ public class TopDownShadowSystem extends BaseSystem {
         if (!pointLights.hasViewedLights()) {
             return;
         }
+        float ambientScale = lightSystem.pointLightAmbientScale();
+        if (ambientScale <= 0f) return;
 
         resizeBuffersIfNeeded();
         int previousActiveTexture = shadowView.captureTextureBindings();
@@ -285,7 +288,7 @@ public class TopDownShadowSystem extends BaseSystem {
             pointLights.render(cameraSystem.camera, (component, ownerId) -> {
                 int excludedCaster = component.castOwnShadow ? -1 : ownerId;
                 renderShadowMasks(component.light, ownerId, excludedCaster);
-                compositePass.point(buffers, shadowView, pointRayHandler.getLightMapTexture());
+                compositePass.point(buffers, shadowView, pointRayHandler.getLightMapTexture(), ambientScale);
             });
         } finally {
             try { shadowView.endCamera(cameraSystem.camera); }

@@ -60,8 +60,8 @@ final class ShadowCompositePass {
         Gdx.gl.glCopyTexSubImage2D(GL20.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
     }
 
-    /** 环境光后累加物体颜色乘以本灯照度及阴影可见度，保留世界透明度。 */
-    void point(ShadowBuffers buffers, ShadowView view, Texture lightMap) {
+    /** 环境光后按当前照度余量累加点光贡献，保留世界透明度。 */
+    void point(ShadowBuffers buffers, ShadowView view, Texture lightMap, float ambientScale) {
         pixelPerfectRenderSystem.resumeWorldTarget();
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFuncSeparate(GL20.GL_ONE, GL20.GL_ONE, GL20.GL_ZERO, GL20.GL_ONE);
@@ -76,6 +76,7 @@ final class ShadowCompositePass {
         pointCompositeShader.setUniformi("u_entityMask", 2);
         pointCompositeShader.setUniformi("u_receiverShadow", 3);
         pointCompositeShader.setUniformi("u_sceneColor", 4);
+        pointCompositeShader.setUniformf("u_ambientScale", ambientScale);
         view.applyUniforms(pointCompositeShader);
         screenQuad.render(pointCompositeShader, GL20.GL_TRIANGLE_FAN);
         finishComposite();

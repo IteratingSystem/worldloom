@@ -7,6 +7,7 @@ uniform sampler2D u_sceneColor;
 uniform sampler2D u_groundShadow;
 uniform sampler2D u_entityMask;
 uniform sampler2D u_receiverShadow;
+uniform float u_ambientScale;
 uniform vec2 u_shadowTexel;
 uniform vec2 u_shadowUvOffset;
 uniform vec2 u_shadowTexelOrigin;
@@ -37,5 +38,5 @@ void main() {
     float visibility = 1.0 - max(ground, receiver);
     // box2dlights的RGB已经包含光源衰减；使用原场景颜色计算漫反射贡献。
     vec3 albedo = texture2D(u_sceneColor, v_texCoords).rgb;
-    gl_FragColor = vec4(albedo * light.rgb * visibility, 0.0);
+    gl_FragColor = vec4(albedo * light.rgb * (visibility * u_ambientScale), 0.0);
 }
