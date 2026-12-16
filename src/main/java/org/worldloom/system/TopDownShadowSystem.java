@@ -201,7 +201,7 @@ public class TopDownShadowSystem extends BaseSystem {
                 shaderManager.getFragmentContext(SHADER_PATH + "sun_composite"),
                 "Sun composite");
             pointCompositeShader = compileShader(
-                shaderManager.getVertexContext(SHADER_PATH + "screen"),
+                shaderManager.getVertexContext(SHADER_PATH + "screen_region"),
                 shaderManager.getFragmentContext(SHADER_PATH + "point_composite"),
                 "Point composite");
             depthDownsampleShader = compileShader(
@@ -209,7 +209,7 @@ public class TopDownShadowSystem extends BaseSystem {
                 shaderManager.getFragmentContext(SHADER_PATH + "depth_downsample"),
                 "Shadow depth downsample");
             depthExpandShader = compileShader(
-                shaderManager.getVertexContext(SHADER_PATH + "screen"),
+                shaderManager.getVertexContext(SHADER_PATH + "screen_region"),
                 shaderManager.getFragmentContext(SHADER_PATH + "depth_expand"),
                 "Shadow depth expansion");
             pointLights = new ShadowPointLights(world, worldScale, pointRayHandler);
@@ -298,6 +298,8 @@ public class TopDownShadowSystem extends BaseSystem {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
             resizePointBuffersIfNeeded();
             pointLights.render(cameraSystem.camera, (component, ownerId) -> {
+                shadowView.setPointBounds(cameraSystem.camera.combined,
+                    component.light.getX(), component.light.getY(), component.light.getShadowRange());
                 int excludedCaster = component.castOwnShadow ? -1 : ownerId;
                 renderShadowMasks(component.light, ownerId, excludedCaster);
                 compositePass.point(buffers, shadowView, pointRayHandler.getLightMapTexture(), ambientScale);
@@ -404,8 +406,8 @@ public class TopDownShadowSystem extends BaseSystem {
         buffers.entityMask.end();
     }
 
-    /** 仅重建本灯所需的高度图，保留被灯具覆盖的其它实体高度。 */
-    private void renderHeightMap(int excludedEntity) {
+    /** 公用高度图覆盖全图。排除单个灯具时，扩展结果只需覆盖本灯的接收射线。 */
+    private void renderHeightMap(int excludedEntity, TopDownShadowLight light) {
         heightMap.source.begin();
         clearBuffer();
         spriteBatch.setProjectionMatrix(shadowView.heightMapProjection(cameraSystem.camera.combined,
@@ -415,12 +417,14 @@ public class TopDownShadowSystem extends BaseSystem {
         spriteBatch.begin();
         heightMapShader.setUniformi("u_texture", 0);
         heightMapShader.setUniformf("u_heightRange", config.getHeightRange());
+        float maximumDepth = 0f;
         for (int i = 0; i < visibleReceivers.size; i++) {
             int entityId = visibleReceivers.get(i);
             if (entityId == excludedEntity) continue;
+            float depth = getMaximumShadowDepth(entityId);
+            maximumDepth = Math.max(maximumDepth, depth);
             heightMapShader.setUniformf("u_footY", getFootY(entityId));
-            heightMapShader.setUniformf(
-                "u_shadowDepth", getMaximumShadowDepth(entityId));
+            heightMapShader.setUniformf("u_shadowDepth", depth);
             drawEntity(entityId);
             spriteBatch.flush();
         }
@@ -429,8 +433,11 @@ public class TopDownShadowSystem extends BaseSystem {
         spriteBatch.setShader(null);
         heightMap.source.end();
         float sourceTexelY = cameraSystem.camera.viewportHeight * cameraSystem.camera.zoom / bufferHeight;
+        Rectangle drawBounds = excludedEntity < 0 ? null : shadowView.pointHeightBounds(
+            heightMap.source.getWidth(), heightMap.source.getHeight(), heightMap.expanded.getHeight(),
+            maximumDepth * 0.5f, light.getShadowHeight());
         expandDepth(heightMap.source, heightMap.downsample, heightMap.expanded,
-            sourceTexelY * heightMap.source.getHeight());
+            sourceTexelY * heightMap.source.getHeight(), maximumDepth, drawBounds);
         heightMapExcludedEntity = excludedEntity;
     }
 
@@ -615,7 +622,7 @@ public class TopDownShadowSystem extends BaseSystem {
     /** 本灯独立选择投影者；无须排除可见实体时复用完整高度图。 */
     private void renderShadowMasks(TopDownShadowLight light, int ownerId, int excludedCaster) {
         int heightExclusion = visibleReceivers.contains(excludedCaster) ? excludedCaster : -1;
-        if (heightExclusion != heightMapExcludedEntity) renderHeightMap(heightExclusion);
+        if (heightExclusion != heightMapExcludedEntity) renderHeightMap(heightExclusion, light);
         renderGroundShadowMask(light, excludedCaster);
         renderReceiverShadowMask(light, ownerId);
     }
@@ -638,12 +645,12 @@ public class TopDownShadowSystem extends BaseSystem {
         projectedShadowShader.setUniformf(
             "u_heightRange", config.getHeightRange());
         setLightUniforms(projectedShadowShader, light);
-        renderProjectedCasters(light, excludedCaster);
+        float maximumDepth = renderProjectedCasters(light, excludedCaster);
         Gdx.gl.glBlendEquation(GL20.GL_FUNC_ADD);
         Gdx.gl.glDisable(GL20.GL_BLEND);
         buffers.groundShadowSource.end();
         expandDepth(buffers.groundShadowSource, buffers.groundDownsampleBuffer, buffers.groundShadowMask,
-            cameraSystem.camera.viewportHeight * cameraSystem.camera.zoom);
+            cameraSystem.camera.viewportHeight * cameraSystem.camera.zoom, maximumDepth, shadowView.pointDrawBounds());
     }
 
     private void renderSunGroundShadowMask() {
@@ -660,15 +667,18 @@ public class TopDownShadowSystem extends BaseSystem {
         buffers.groundShadowMask.end();
     }
 
-    /** 遍历能影响当前点光的投影者，按所属实体选项跳过灯具。 */
-    private void renderProjectedCasters(TopDownShadowLight light, int excludedCaster) {
+    /** 绘制能影响当前点光的投影者，返回纵深扩展所需的最大深度。 */
+    private float renderProjectedCasters(TopDownShadowLight light, int excludedCaster) {
+        float maximumDepth = 0f;
         for (int i = 0; i < sortedShadowEntities.size; i++) {
             int entityId = sortedShadowEntities.get(i);
             if (entityId == excludedCaster || !isCasterInRange(entityId, light)) {
                 continue;
             }
             renderProjectedEntity(entityId);
+            maximumDepth = Math.max(maximumDepth, getMaximumShadowDepth(entityId));
         }
+        return maximumDepth;
     }
 
     /** 绘制光源对实体的遮罩，点光接收面使用与高度图一致的精灵纵深。 */
@@ -866,8 +876,9 @@ public class TopDownShadowSystem extends BaseSystem {
             * Math.abs(worldScale * mRender.get(entityId).scaleWidth) / 5f;
     }
 
-    /** 按输入缓冲的实际世界高度执行纵深扩展，屏幕遮罩和扩展高度图各用自己的采样范围。 */
-    private void expandDepth(FrameBuffer source, FrameBuffer downsample, FrameBuffer target, float worldHeight) {
+    /** 保留原纹素网格，只扩展会被读取的区域和有可能覆盖目标的采样行。 */
+    private void expandDepth(FrameBuffer source, FrameBuffer downsample, FrameBuffer target,
+                             float worldHeight, float maximumDepth, Rectangle drawBounds) {
         downsampleDepth(source, downsample);
         target.begin();
         clearBuffer();
@@ -875,11 +886,22 @@ public class TopDownShadowSystem extends BaseSystem {
         downsample.getColorBufferTexture().bind(0);
         depthExpandShader.bind();
         depthExpandShader.setUniformi("u_source", 0);
-        depthExpandShader.setUniformf("u_heightRange", config.getHeightRange());
+        float heightRange = config.getHeightRange();
+        float worldPerTexelY = worldHeight / target.getHeight();
+        depthExpandShader.setUniformf("u_heightRange", heightRange);
         depthExpandShader.setUniformf("u_texelY", 1f / target.getHeight());
-        depthExpandShader.setUniformf("u_worldPerTexelY", worldHeight / target.getHeight());
+        depthExpandShader.setUniformf("u_worldPerTexelY", worldPerTexelY);
+        depthExpandShader.setUniformi("u_sampleRadius", depthSampleRadius(maximumDepth, heightRange, worldPerTexelY));
+        ShadowView.applyDrawBounds(depthExpandShader, drawBounds);
         screenQuad.render(depthExpandShader, GL20.GL_TRIANGLE_FAN);
         target.end();
+    }
+
+    /** RGBA8 的深度可能向上舍入，覆盖边界保留一个量化单位和原着色器的容差。 */
+    static int depthSampleRadius(float maximumDepth, float heightRange, float worldPerTexelY) {
+        float depth = Math.min(maximumDepth + heightRange / 255f, heightRange);
+        float extent = (depth * 0.5f + 0.001f) / worldPerTexelY;
+        return Float.isFinite(extent) ? Math.min(16, MathUtils.ceil(extent)) : 16;
     }
 
     /** 在调用方指定的同宽半高缓冲做纵向降采样。 */

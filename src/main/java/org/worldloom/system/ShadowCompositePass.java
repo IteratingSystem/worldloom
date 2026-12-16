@@ -78,6 +78,7 @@ final class ShadowCompositePass {
         pointCompositeShader.setUniformi("u_sceneColor", 4);
         pointCompositeShader.setUniformf("u_ambientScale", ambientScale);
         view.applyUniforms(pointCompositeShader);
+        ShadowView.applyDrawBounds(pointCompositeShader, view.pointDrawBounds());
         screenQuad.render(pointCompositeShader, GL20.GL_TRIANGLE_FAN);
         finishComposite();
     }

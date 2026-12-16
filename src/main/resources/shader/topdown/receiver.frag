@@ -116,6 +116,7 @@ void main() {
             0.3 + edgeMotion, 0.75 + edgeMotion,
             obstacleHeight - rayHeight);
         shadow = max(shadow, occlusion);
+        if (shadow >= 1.0) break;
     }
     // 点光接收遮罩使用预乘alpha，按可见轮廓覆盖背后的阴影。
     gl_FragColor = vec4(vec3(shadow * alpha), mix(shadow * alpha, alpha, u_pointMode));
