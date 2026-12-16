@@ -8,6 +8,8 @@ Worldloom 不接管 LibGDX 的 `ApplicationListener` 或 `Screen`。游戏项目
 
 当前源码版本以`gradle.properties`中的`worldloomVersion`为准。版本号的选择与发布步骤见 [VERSIONING.md](VERSIONING.md)。
 
+4.28.7 的俯视角点光只在逐灯合成期间激活底层灯。业务开关使用组件的 `onOff`，切勿读取底层 `light.isActive()` 推断营业或昼夜状态。熄灭或位于后台地图的灯会跳过位置旋转计算。
+
 ## 1. 环境与依赖
 
 - JDK 21

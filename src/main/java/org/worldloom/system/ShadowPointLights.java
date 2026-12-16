@@ -66,23 +66,28 @@ final class ShadowPointLights {
     /** 将遮挡世界绑定到观察图，仅为本图创建点光源，避免后台地图污染光照。 */
     void synchronize(com.badlogic.gdx.physics.box2d.World physics,
                      com.badlogic.gdx.graphics.OrthographicCamera camera, int width, int height) {
-        updateView(camera, width, height);
         viewedLights.clear();
+        if (pointLightSubscription.getEntities().isEmpty()) return;
+        updateView(camera, width, height);
         pointRayHandler.setWorld(physics);
         IntBag entities = pointLightSubscription.getEntities();
         int[] ids = entities.getData();
         for (int i = 0; i < entities.size(); i++) {
             int entityId = ids[i];
-            Pos pos = mPos.get(entityId);
             org.worldloom.component.TopDownPointLight component =
                 mTopDownPointLight.get(entityId);
-            RenderGeometry.lightPosition(pos, mRender.get(entityId), component.offsetX, component.offsetY,
+            // 熄灯与后台图不计算偏移、旋转和圆形裁剪。
+            if (!component.onOff || !MapVisibility.inViewedMap(world, entityId)) {
+                if (component.light != null && component.light.isActive()) component.light.setActive(false);
+                continue;
+            }
+            RenderGeometry.lightPosition(mPos.get(entityId), mRender.get(entityId), component.offsetX, component.offsetY,
                 component.followRotation, worldScale, lightPosition);
             float x = lightPosition.x;
             float y = lightPosition.y;
             float radius = component.light == null ? Math.max(0.01f, component.distance * worldScale)
                 : component.light.getDistance();
-            if (!MapVisibility.inViewedMap(world, entityId) || !component.onOff || !affectsView(x, y, radius)) {
+            if (!affectsView(x, y, radius)) {
                 if (component.light != null) {
                     component.light.setActive(false);
                 }
@@ -107,29 +112,19 @@ final class ShadowPointLights {
         IntBag entities = viewedLights;
         int[] ids = entities.getData();
         pointRayHandler.setCombinedMatrix(camera);
-        try {
-            for (int i = 0; i < entities.size(); i++) {
-                org.worldloom.component.TopDownPointLight component =
-                    mTopDownPointLight.get(ids[i]);
-                if (!MapVisibility.inViewedMap(world, ids[i]) || !component.onOff || component.light == null) {
-                    continue;
-                }
-                component.light.setActive(true);
+        // 独立的点光 RayHandler 每轮只激活一盏灯。结束后保持停用，省掉全量恢复和下一帧再停用。
+        for (int i = 0; i < entities.size(); i++) {
+            var component = mTopDownPointLight.get(ids[i]);
+            if (component == null || !component.onOff || component.light == null
+                || !MapVisibility.inViewedMap(world, ids[i])) continue;
+            var light = component.light;
+            light.setActive(true);
+            try {
                 pointRayHandler.update();
                 pointRayHandler.prepareRender();
-                try {
-                    composite.accept(component, ids[i]);
-                } finally {
-                    component.light.setActive(false);
-                }
-            }
-        } finally {
-            for (int i = 0; i < entities.size(); i++) {
-                org.worldloom.component.TopDownPointLight component =
-                    mTopDownPointLight.get(ids[i]);
-                if (component.light != null) {
-                    component.light.setActive(component.onOff && MapVisibility.inViewedMap(world, ids[i]));
-                }
+                composite.accept(component, ids[i]);
+            } finally {
+                light.setActive(false);
             }
         }
     }
