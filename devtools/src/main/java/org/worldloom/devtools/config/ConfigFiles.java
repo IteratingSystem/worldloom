@@ -97,8 +97,46 @@ public final class ConfigFiles {
     /** 为数组字段去掉下标，优先使用本文件说明，再查通用键。 */
     private String note(String file, String path) {
         String key = path.replaceAll("\\[\\d+]", "[]");
-        String leaf = key.substring(key.lastIndexOf('.')+1);
-        return notes.getProperty(file+"#"+key, notes.getProperty(file+"#"+leaf, notes.getProperty("*#"+leaf,"")));
+        String prefix = file + "#";
+        String exact = notes.getProperty(prefix + key);
+        if (exact != null) return exact;
+        if (!file.toLowerCase(Locale.ROOT).endsWith(".json"))
+            return notes.getProperty("*#" + key, notes.getProperty(prefix + "*", ""));
+        int split = key.lastIndexOf('.') + 1;
+        String leaf = key.substring(split);
+        String group = notes.getProperty(prefix + key.substring(0, split) + "*");
+        if (group != null) return group;
+        return notes.getProperty(prefix + leaf, notes.getProperty("*#" + leaf, ""));
+    }
+
+    // 只对能确认位置的单行赋值建立索引。转义键、跨行值仍由 Properties 完整解析。
+    private static final java.util.regex.Pattern ASSIGNMENT = java.util.regex.Pattern.compile(
+        "[ \\t\\f]*([^#! \\t\\f:=\\\\][^ \\t\\f:=\\\\]*)(?:[ \\t\\f]*[=:]|[ \\t\\f]+)[ \\t\\f]*(.*)");
+
+    /** 匹配完整键，跳过注释和续行，避免选到更长键或其它字段值中的同名片段。 */
+    private static Map<String, int[]> positions(String text) {
+        Map<String, int[]> positions = new HashMap<>();
+        boolean continuation = false;
+        int start = 0;
+        while (start < text.length()) {
+            int end = text.indexOf('\n', start);
+            if (end == -1) end = text.length();
+            int limit = end > start && text.charAt(end - 1) == '\r' ? end - 1 : end;
+            String line = text.substring(start, limit);
+            String trimmed = line.stripLeading();
+            boolean skip = continuation || trimmed.startsWith("#") || trimmed.startsWith("!");
+            if (continuation || !skip) {
+                int last = limit;
+                while (last > start && text.charAt(last - 1) == '\\') last--;
+                continuation = (limit - last) % 2 == 1;
+            }
+            if (!skip && !continuation) {
+                var match = ASSIGNMENT.matcher(line);
+                if (match.matches()) positions.put(match.group(1), new int[]{start + match.start(2), limit});
+            }
+            start = end + 1;
+        }
+        return positions;
     }
 
     /** 校验整个文本并枚举叶子值，严格 JSON 用原始字符位置，简写格式保留原文。 */
@@ -113,9 +151,11 @@ public final class ConfigFiles {
                 }
             };
             props.load(new StringReader(text));
+            var offsets = positions(text);
             for (String key : new TreeSet<>(props.stringPropertyNames())) {
-                int start = text.indexOf(key);
-                result.add(new Field(key, props.getProperty(key), note(file,key), start, start+key.length()));
+                int[] range = offsets.get(key);
+                result.add(new Field(key, props.getProperty(key), note(file,key),
+                    range == null ? -1 : range[0], range == null ? -1 : range[1]));
             }
             return result;
         }

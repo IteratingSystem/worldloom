@@ -1729,8 +1729,8 @@ int correct = PixelPalette.countMatches(target, paintedIndices);
 
 ~~~groovy
 dependencies {
-    implementation "com.github.IteratingSystem:worldloom:4.29.0:tilepack@jar"
-    implementation "com.github.IteratingSystem:worldloom:4.29.0:devtools@jar"
+    implementation "com.github.IteratingSystem:worldloom:4.29.1:tilepack@jar"
+    implementation "com.github.IteratingSystem:worldloom:4.29.1:devtools@jar"
     implementation "com.badlogicgames.gdx:gdx:1.14.2"
     implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:1.14.2"
     implementation "com.badlogicgames.gdx:gdx-platform:1.14.2:natives-desktop"
@@ -1756,5 +1756,5 @@ WorldloomDevTools.builder().title("Project Tools")
 
 - 入口在 org.worldloom.devtools。TiledPaths 位于 tiled 子包，WindowsPackage 位于 packaging 子包。系统无中文字体时可用 font(Path) 设置备用字体。
 - **Tiled** 支持 TilePack 的 pack.properties 布局。图块替换支持单 PNG 规则网格，含矩形格、间隔和边距。两次点击依次选择目标与来源，可以交换或复制。导入要求与格子同尺寸的 PNG。挂接 TilePack 的图集使用同名组目录，编辑前校验布局和源图一致性，原子提交零件及合成图，保留 TSX、TMX 和 GID。单图直接改 PNG，所有引用同一格的对象都会更新。改图前关闭外部编辑器，改后重新加载。命令行入口 org.worldloom.tilepack.TilePack 支持 init、pack、remove、rename、reserve，自定义目录使用构造器。
-- **配置中心** 扫描指定目录下的 UTF-8 JSON、prop 和 properties，可新建、筛选字段、编辑原文、检查语法、检测外部修改并保存。项目说明表也是 UTF-8 properties。用 data/bank.json=银行、data/bank.json@=BankSystem、data/bank.json#cycleDays=周期天数 描述用途、读取位置和字段。数组下标统一写 []，通用字段用 *#id。仅对 LibGDX 简写 JSON 追加 文件名!=libgdx。业务约束由项目校验。多语言页针对按点分组的 key=value 文件，排序与键格式由宿主指定。
+- **配置中心** 扫描指定目录下的 UTF-8 JSON、prop 和 properties，可新建、筛选字段、编辑原文、检查语法、检测外部修改并保存。项目说明表也是 UTF-8 properties。用 data/bank.json=银行、data/bank.json@=BankSystem、data/bank.json#cycleDays=周期天数 描述用途、读取位置和字段。数组下标统一写 []，通用字段用 *#id。字典末级可用通配符，例如 data/prices.json#ports[].items.*。单行普通属性选择定位值，跨行值和转义键从原文编辑。仅对 LibGDX 简写 JSON 追加 文件名!=libgdx。业务约束由项目校验。多语言页针对按点分组的 key=value 文件，排序与键格式由宿主指定。
 - **Windows 便携包** 选择 Windows x64 JDK 21+，jar 模式要求已含依赖和 Main-Class 的可执行 JAR，最后一个参数是可选 ICO。内置运行时与 EXE 需一同分发。已有发布脚本可用 WindowsPackage.script(root, scriptPath)，脚本应支持 -JdkPath 并输出产物位置。自定义流水线可以直接实现 WindowsPackage。

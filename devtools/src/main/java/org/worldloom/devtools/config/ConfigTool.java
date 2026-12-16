@@ -137,7 +137,7 @@ public final class ConfigTool implements DevTool {
     private void select() {
         Field field = fields.getSelected();
         if (field == null) return;
-        help.setText(field.path()+"\n"+field.description());
+        help.setText(field.path()+"\n"+field.description() + (field.offset() < 0 ? "\n请在右侧原文编辑。" : ""));
         if (!editor.getText().equals(inspected)) { context.toast("内容已修改，请先校验并刷新字段"); return; }
         if (field.offset() >= 0) {
             context.stage().setKeyboardFocus(editor);
@@ -151,7 +151,7 @@ public final class ConfigTool implements DevTool {
             try {
                 var next = files.open(name,create);
                 doc = next;
-                String text = create && name.endsWith(".json") ? "{\n}" : doc.text();
+                String text = create && name.toLowerCase(Locale.ROOT).endsWith(".json") ? "{\n}" : doc.text();
                 editor.setText(text);
                 editor.setDisabled(!editor.getText().equals(text));
                 if (editor.isDisabled()) context.alert("只读", "文本含编辑器不能保留的字符，为避免丢失内容已禁用保存。");
