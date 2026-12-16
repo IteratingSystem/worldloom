@@ -246,9 +246,9 @@ public class TopDownShadowSystem extends BaseSystem {
     @Override
     protected void processSystem() {
         shadowTime = (shadowTime + Math.min(world.getDelta(), 1f / 15f)) % 1000f;
-        pointLights.synchronize(b2dSystem.box2DWorld, cameraSystem.camera,
-            Math.max(1, Math.round(pixelPerfectRenderSystem.getRenderWidth() * config.getResolutionScale())),
-            Math.max(1, Math.round(pixelPerfectRenderSystem.getRenderHeight() * config.getResolutionScale())));
+        int width = Math.max(1, Math.round(pixelPerfectRenderSystem.getRenderWidth() * config.getResolutionScale()));
+        int height = ShadowView.pairedHeight(Math.round(pixelPerfectRenderSystem.getRenderHeight() * config.getResolutionScale()));
+        pointLights.synchronize(b2dSystem.box2DWorld, cameraSystem.camera, width, height);
         boolean hasPointLights = pointLights.hasViewedLights();
         boolean sunEnabled = config.isSunEnabled(tiledMapSystem.getCurrent());
         if ((!sunEnabled && !hasPointLights)
@@ -256,7 +256,7 @@ public class TopDownShadowSystem extends BaseSystem {
             return;
         }
 
-        resizeBuffersIfNeeded();
+        resizeBuffersIfNeeded(width, height);
         int previousActiveTexture = shadowView.captureTextureBindings();
         try {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
@@ -292,7 +292,6 @@ public class TopDownShadowSystem extends BaseSystem {
         float ambientScale = lightSystem.pointLightAmbientScale();
         if (ambientScale <= 0f) return;
 
-        resizeBuffersIfNeeded();
         int previousActiveTexture = shadowView.captureTextureBindings();
         try {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
@@ -971,9 +970,7 @@ public class TopDownShadowSystem extends BaseSystem {
     }
 
     /** 只有实际需要合成阴影或灯光时才分配；完整集合创建成功后再替换旧集合。 */
-    private void resizeBuffersIfNeeded() {
-        int width = Math.max(1, Math.round(pixelPerfectRenderSystem.getRenderWidth() * config.getResolutionScale()));
-        int height = Math.max(1, Math.round(pixelPerfectRenderSystem.getRenderHeight() * config.getResolutionScale()));
+    private void resizeBuffersIfNeeded(int width, int height) {
         if (buffers != null && width == bufferWidth && height == bufferHeight) return;
         ShadowBuffers next = new ShadowBuffers(width, height), previous = buffers;
         buffers = next; bufferWidth = width; bufferHeight = height;

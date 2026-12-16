@@ -28,7 +28,7 @@ final class ShadowView {
     private float worldUpUvX, worldUpUvY;
 
     /**
-     * 将阴影视图对齐到阴影缓冲自身的纹素网格。
+     * 横向对齐单纹素，纵向对齐地面遮罩和高度图共用的两行采样网格。
      * 主世界仍按屏幕像素移动，二者的差值在最终合成时补偿。
      */
     void beginCamera(com.badlogic.gdx.graphics.OrthographicCamera camera, int bufferWidth, int bufferHeight) {
@@ -46,7 +46,9 @@ final class ShadowView {
         float texelX = viewWidth / bufferWidth;
         float texelY = viewHeight / bufferHeight;
         float shadowX = snapDown(shadowCameraOriginalX, texelX);
-        float shadowY = snapDown(shadowCameraOriginalY, texelY);
+        // 取最近的双行网格点，将主相机和阴影相机的偏移限制在一个源纹素内。
+        double rowPair = 2d * texelY;
+        float shadowY = (float) (Math.floor(shadowCameraOriginalY / rowPair + 0.5d) * rowPair);
         // 缓冲左下角相对于世界原点的纹素坐标，供柔化采样保持固定相位。
         shadowTexelOriginX = shadowX / texelX - bufferWidth * 0.5f;
         shadowTexelOriginY = shadowY / texelY - bufferHeight * 0.5f;
@@ -131,13 +133,18 @@ final class ShadowView {
         else shader.setUniformf("u_drawBounds", bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height);
     }
 
-    /** 以整纹素对称扩展高度范围，分档增长避免相机移动时反复分配。 */
+    /** 阴影源缓冲取偶数高度，每个降采样纹素始终对应两条完整源行。 */
+    static int pairedHeight(int height) {
+        return Math.max(2, height + (height & 1));
+    }
+
+    /** 以整对纹素对称扩展高度范围，容量增长时保留原有采样行配对。 */
     static int heightMapSize(int screenSize, float worldSize, float lowerOverflow, float upperOverflow, int limit) {
         float overflow = Math.max(lowerOverflow, upperOverflow);
         if (overflow < 0.001f || worldSize <= 0f) return screenSize;
         double padding = Math.ceil((overflow * screenSize / worldSize + 1f) / 32f) * 32d;
-        // 保持两侧对称，受 GPU 最大纹理尺寸约束。
-        return screenSize + 2 * (int) Math.min(padding, Math.max(0, (limit - screenSize) / 2));
+        int maxPadding = Math.max(0, (limit - screenSize) / 2);
+        return screenSize + 2 * (int) Math.min(padding, maxPadding - (maxPadding & 1));
     }
 
     /** 查询 GPU 允许的单边纹理尺寸，供高度缓冲扩展使用。 */

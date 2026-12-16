@@ -16,7 +16,7 @@ final class ShadowBuffers implements Disposable {
     /** 部分分配失败时释放已完成的资源，调用方原有集合保持可用。 */
     ShadowBuffers(int width, int height) {
         try {
-            int depth = Math.max(1, (height + 1) / 2);
+            int depth = height / 2;
             groundDownsampleBuffer = create(width, depth, false, TextureFilter.Nearest);
             entityMask = create(width, height, false, TextureFilter.Nearest);
             groundShadowSource = create(width, height, false, TextureFilter.Nearest);
@@ -86,7 +86,7 @@ final class ShadowBuffers implements Disposable {
         /** 保留原高度图的半高采样，整组纹理可独立调整尺寸。 */
         HeightMap(int width, int height) {
             try {
-                int depth = (height + 1) / 2;
+                int depth = height / 2;
                 source = create(owned, width, height, false, TextureFilter.Nearest);
                 downsample = create(owned, width, depth, false, TextureFilter.Nearest);
                 expanded = create(owned, width, depth, false, TextureFilter.Linear);
