@@ -1,2 +1,3 @@
 rootProject.name = 'worldloom'
+include 'devtools', 'tilepack'
 

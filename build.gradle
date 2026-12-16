@@ -64,12 +64,24 @@ test {
     useJUnitPlatform()
 }
 
+// 单独发布工具附件，游戏运行时的主 JAR 和依赖图不包含桌面工具。
+subprojects {
+    apply plugin: 'java-library'
+    group = rootProject.group
+    version = rootProject.version
+    java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+    repositories { mavenCentral() }
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+}
+
 publishing {
     publications {
         worldloom(MavenPublication) {
             from components.java
             groupId = 'com.github.IteratingSystem'
             artifactId = 'worldloom'
+            artifact(project(':tilepack').tasks.named('jar')) { classifier = 'tilepack' }
+            artifact(project(':devtools').tasks.named('jar')) { classifier = 'devtools' }
         }
     }
 }

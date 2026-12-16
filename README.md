@@ -1722,3 +1722,39 @@ int correct = PixelPalette.countMatches(target, paintedIndices);
 - 4.25.10：俯视角点光采用场景颜色参与漫反射合成，减少暗色材质上的白雾感。
 - 4.25.9：略过小型纯静态后台图的物理子步。
 - 4.25.8：`combineTileShapes=false` 时按含碰撞对象的瓦片坐标解析物理层，保持原始形状语义并跳过空瓦片的对象遍历。
+
+## Worldloom DevTools（4.29.0）
+
+桌面开发工具单独构建，宿主的工具模块使用 JDK 21，业务模块无需引入桌面后端。JitPack 主坐标保持不变，工具作为独立的分类 JAR 取得。只使用命令行 TilePack 时仅需第一项。
+
+~~~groovy
+dependencies {
+    implementation "com.github.IteratingSystem:worldloom:4.29.0:tilepack@jar"
+    implementation "com.github.IteratingSystem:worldloom:4.29.0:devtools@jar"
+    implementation "com.badlogicgames.gdx:gdx:1.14.2"
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:1.14.2"
+    implementation "com.badlogicgames.gdx:gdx-platform:1.14.2:natives-desktop"
+    implementation "com.badlogicgames.gdx:gdx-freetype:1.14.2"
+    implementation "com.badlogicgames.gdx:gdx-freetype-platform:1.14.2:natives-desktop"
+    implementation "com.kotcrab.vis:vis-ui:1.5.9"
+    implementation "com.fasterxml.jackson.core:jackson-core:2.21.4"
+}
+~~~
+
+在独立桌面启动类中按需注册，可通过 register(DevTool) 追加项目自己的工具页。
+
+~~~java
+Path root = Path.of("").toAbsolutePath();
+WorldloomDevTools.builder().title("Project Tools")
+    .tiled(new TiledPaths(root.resolve("assets/tiled"), root.resolve("art"), root))
+    .i18n(List.of(root.resolve("assets/Bundle.properties"), root.resolve("assets/Bundle_en.properties")),
+          Comparator.naturalOrder(), Pattern.compile("[a-zA-Z0-9_.]+"))
+    .configs(root.resolve("assets"), List.of("data", "config"), root.resolve("guide.properties"))
+    .windows(WindowsPackage.jar(root.resolve("build/app.jar"), "Demo", "1.0", root.resolve("dist"), null))
+    .launch();
+~~~
+
+- 入口在 org.worldloom.devtools。TiledPaths 位于 tiled 子包，WindowsPackage 位于 packaging 子包。系统无中文字体时可用 font(Path) 设置备用字体。
+- **Tiled** 支持 TilePack 的 pack.properties 布局。图块替换支持单 PNG 规则网格，含矩形格、间隔和边距。两次点击依次选择目标与来源，可以交换或复制。导入要求与格子同尺寸的 PNG。挂接 TilePack 的图集使用同名组目录，编辑前校验布局和源图一致性，原子提交零件及合成图，保留 TSX、TMX 和 GID。单图直接改 PNG，所有引用同一格的对象都会更新。改图前关闭外部编辑器，改后重新加载。命令行入口 org.worldloom.tilepack.TilePack 支持 init、pack、remove、rename、reserve，自定义目录使用构造器。
+- **配置中心** 扫描指定目录下的 UTF-8 JSON、prop 和 properties，可新建、筛选字段、编辑原文、检查语法、检测外部修改并保存。项目说明表也是 UTF-8 properties。用 data/bank.json=银行、data/bank.json@=BankSystem、data/bank.json#cycleDays=周期天数 描述用途、读取位置和字段。数组下标统一写 []，通用字段用 *#id。仅对 LibGDX 简写 JSON 追加 文件名!=libgdx。业务约束由项目校验。多语言页针对按点分组的 key=value 文件，排序与键格式由宿主指定。
+- **Windows 便携包** 选择 Windows x64 JDK 21+，jar 模式要求已含依赖和 Main-Class 的可执行 JAR，最后一个参数是可选 ICO。内置运行时与 EXE 需一同分发。已有发布脚本可用 WindowsPackage.script(root, scriptPath)，脚本应支持 -JdkPath 并输出产物位置。自定义流水线可以直接实现 WindowsPackage。
