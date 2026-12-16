@@ -272,12 +272,12 @@ public class TopDownShadowSystem extends BaseSystem {
             renderEntityMask();
             heightMapExcludedEntity = -2;
 
+            if (hasPointLights) compositePass.captureSceneColor();
             if (sunEnabled) {
                 renderSunShadowMap();
                 renderShadowMasks(sunLight, -1, -1);
                 compositePass.sun(buffers, shadowView);
             }
-            if (hasPointLights) compositePass.captureSceneColor();
         } finally {
             try { shadowView.endCamera(cameraSystem.camera); }
             finally { shadowView.restoreTextureBindings(previousActiveTexture); }
@@ -671,11 +671,13 @@ public class TopDownShadowSystem extends BaseSystem {
         }
     }
 
+    /** 绘制光源对实体的遮罩，点光接收面使用与高度图一致的精灵纵深。 */
     private void renderReceiverShadowMask(TopDownShadowLight light, int ownerId) {
+        boolean directional = light.isDirectional();
         buffers.receiverShadowMask.begin();
         clearBuffer();
         Gdx.gl.glEnable(GL20.GL_BLEND);
-        if (light.isDirectional()) {
+        if (directional) {
             Gdx.gl.glBlendEquation(GL_MAX_BLEND_EQUATION);
             Gdx.gl.glBlendFunc(GL20.GL_ONE, GL20.GL_ONE);
         } else {
@@ -704,6 +706,8 @@ public class TopDownShadowSystem extends BaseSystem {
         for (int i = 0; i < visibleReceivers.size; i++) {
             int entityId = visibleReceivers.get(i);
             receiverShader.setUniformf("u_footY", getFootY(entityId));
+            receiverShader.setUniformf("u_receiverHalfDepth",
+                directional ? 0f : getMaximumShadowDepth(entityId) * 0.5f);
             setEntityIdUniform(receiverShader, entityId);
             receiverShader.setUniformf("u_ownLight", entityId == ownerId ? 1f : 0f);
             drawEntity(entityId);

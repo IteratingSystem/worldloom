@@ -16,6 +16,7 @@ uniform mat4 u_heightMapProjTrans;
 uniform vec2 u_entityId;
 uniform float u_heightRange;
 uniform float u_footY;
+uniform float u_receiverHalfDepth;
 uniform float u_pointMode;
 uniform float u_ownLight;
 uniform vec2 u_shadowDirection;
@@ -77,6 +78,10 @@ void main() {
         return;
     }
 
+    // 光源在正面时从接收面的前缘出发，避免从精灵纵深内部向外穿过自身。
+    float frontOffset = clamp(u_footY - u_lightPosition.y, 0.0, u_receiverHalfDepth);
+    vec2 pointReceiver = vec2(v_world.x,
+        min(v_world.y, u_footY + v_receiverHeight - frontOffset));
     for (int i = 1; i < 24; i++) {
         float progress = float(i) / 23.0;
         float sunRayHeightDelta = u_heightRange * progress;
@@ -86,7 +91,7 @@ void main() {
             - u_shadowDirection * sunRayDistance
             + vec2(0.0, sunRayHeightDelta);
         vec2 pointSample = mix(
-            v_world, u_lightPosition, progress)
+            pointReceiver, u_lightPosition, progress)
             + vec2(0.0, u_lightHeight * progress);
         vec2 sampleWorld = mix(sunSample, pointSample, u_pointMode);
         float sunRayHeight = v_receiverHeight + sunRayHeightDelta;

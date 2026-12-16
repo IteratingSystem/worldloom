@@ -8,7 +8,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import org.worldloom.light.TopDownShadowConfig;
 
-/** 最终日光/点光合成阶段，独占环境光前的场景颜色副本。 */
+/** 最终日光/点光合成阶段，独占日光阴影与环境光合成前的场景颜色副本。 */
 final class ShadowCompositePass {
     private final PixelPerfectRenderSystem pixelPerfectRenderSystem;
     private final TopDownShadowConfig config;
@@ -38,7 +38,7 @@ final class ShadowCompositePass {
         finishComposite();
     }
 
-    /** 在环境光前复制世界颜色，供逐灯合成读取，不在写入目标时采样其自身纹理。 */
+    /** 在日光阴影和环境光合成前复制世界颜色，供逐灯合成使用原始材质色。 */
     void captureSceneColor() {
         pixelPerfectRenderSystem.resumeWorldTarget();
         int width = pixelPerfectRenderSystem.getRenderWidth();
