@@ -36,6 +36,20 @@ public class B2dSystem extends BaseSystem {
     private static final double PHYSICS_STEP = 1.0 / 60;
     private static final int MAX_SUBSTEPS = 6;
     private static final int MAX_IDLE_SCAN_BODIES = 64;
+    private final java.util.IdentityHashMap<World, Activity> activities = new java.util.IdentityHashMap<>();
+
+    /** 缓存只存统计值，避免持有已释放或被对象池复用的原生刚体。 */
+    private static final class Activity {
+        int count = -1, remaining;
+        boolean moving;
+    }
+
+    /** 直接调用原生接口替换刚体或改变类型后使本图立即重检。 */
+    public void bodyActivityChanged(World physics) {
+        Activity state = activities.get(physics);
+        if (state != null) state.remaining = 0;
+    }
+
     private final Array<Body> idleScan = new Array<>(MAX_IDLE_SCAN_BODIES);
     private double physicsRemainder;
     private float lastStepSeconds;
@@ -131,6 +145,7 @@ public class B2dSystem extends BaseSystem {
     /** 静态传感器也更新几何版本；只有实体碰撞改变才要求导航重建。 */
     public void staticGeometryChanged(World physics, boolean affectsNavigation) {
         if (physics == null) throw new IllegalArgumentException("Physics world cannot be null");
+        bodyActivityChanged(physics);
         geometryRevisions.put(physics, geometryRevisions.get(physics, 0L) + 1);
         if (!affectsNavigation) return;
         solidGeometryRevisions.put(physics, solidGeometryRevisions.get(physics, 0L) + 1);
@@ -234,19 +249,32 @@ public class B2dSystem extends BaseSystem {
         }
     }
 
-    /** 小型后台图只有静态体且没有接触或关节时，物理步不会推进任何活动。 */
+    /** 活动图持续步进。仅无接触、无关节的纯静态图可休眠，定期复查原生侧变更。 */
     private boolean needsStep(World physics) {
-        if (physics.getBodyCount() > MAX_IDLE_SCAN_BODIES
-            || physics.getContactCount() != 0 || physics.getJointCount() != 0) return true;
+        if (physics.getContactCount() != 0 || physics.getJointCount() != 0) return true;
+        int count = physics.getBodyCount();
+        if (count == 0) return false;
+        Activity state = activities.computeIfAbsent(physics, ignored -> new Activity());
+        if (state.count == count && state.remaining > 0) {
+            state.remaining--;
+            return state.moving;
+        }
+        state.count = count;
+        state.moving = false;
         physics.getBodies(idleScan);
         try {
             for (Body body : idleScan) {
-                if (body.getType() != BodyType.StaticBody) return true;
+                if (body.getType() != BodyType.StaticBody) {
+                    state.moving = true;
+                    break;
+                }
             }
-            return false;
         } finally {
             idleScan.clear();
         }
+        // 错开复查帧，不把几十张室内图的扫描集中到同一帧。
+        state.remaining = 12 + (System.identityHashCode(physics) & 7);
+        return state.moving;
     }
 
     /** 同帧补步共享已施加的力，完成后按World原有自动清力策略恢复。 */
@@ -284,6 +312,7 @@ public class B2dSystem extends BaseSystem {
         else for (World physics : mapWorlds.values()) physics.dispose();
         for (DefContactListener listener : contacts.values()) listener.clearContacts();
         contacts.clear();
+        activities.clear();
         geometryRevisions.clear();
         solidGeometryRevisions.clear();
         physicsRemainder = 0;

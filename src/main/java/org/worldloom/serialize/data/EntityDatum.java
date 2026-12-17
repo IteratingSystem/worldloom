@@ -26,38 +26,50 @@ public class EntityDatum {
     public EntityDatum(){
     }
 
-    public CompMirror getCompMirror(String compName){
-        for (CompMirror compMirror : compMirrors) {
-            if (compMirror.simpleName.equals(compName)) {
-                return compMirror;
+    // 轻量镜像只扫描一次。热点大镜像缓存位置，不保存组件引用或写入存档。
+    private transient com.badlogic.gdx.utils.ObjectIntMap<String> positions;
+    private transient int indexedSize, lookups;
+
+    /** 可选查询不记录缺失日志。公开数组可被替换或重排，命中后校验，未命中仍扫描。 */
+    public CompMirror findCompMirror(String name) {
+        if (compMirrors == null || name == null) return null;
+        int size = compMirrors.size;
+        if (size >= 12 && (positions != null || ++lookups >= 8)) {
+            if (positions == null) positions = new com.badlogic.gdx.utils.ObjectIntMap<>(size);
+            if (indexedSize != size) {
+                positions.clear();
+                for (int i = size - 1; i >= 0; i--) positions.put(compMirrors.get(i).simpleName, i);
+                indexedSize = size;
             }
+            int slot = positions.get(name, -1);
+            if (slot >= 0 && name.equals(compMirrors.get(slot).simpleName)) return compMirrors.get(slot);
         }
-        Gdx.app.error(getTag(),"Failed to 'getCompMirror',not has 'compName': "+compName);
-        return null;
-    }
-    public boolean hasComp(String compName){
-        if (compMirrors == null){
-            compMirrors = new Array<>();
-        }
-        for (CompMirror component : compMirrors) {
-            if (component.simpleName.equals(compName)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    public CompMirror getCompJson(String compName){
-        if (!hasComp(compName)) {
-            Gdx.app.error(getTag(),"Failed to getCompJson,is not has component in components,compName:"+compName);
-            return null;
-        }
-        for (CompMirror component : compMirrors) {
-            if (component.simpleName.equals(compName)) {
-                return component;
+        for (int i = 0; i < size; i++) {
+            CompMirror item = compMirrors.get(i);
+            if (name.equals(item.simpleName)) {
+                if (positions != null) positions.put(name, i);
+                return item;
             }
         }
         return null;
     }
+
+    /** 必需组件未找到时保留原日志。 */
+    public CompMirror getCompMirror(String compName) {
+        CompMirror result = findCompMirror(compName);
+        if (result == null) Gdx.app.error(getTag(), "Missing component: " + compName);
+        return result;
+    }
+
+    /** 兼容查询后直接向数组追加组件的旧调用。 */
+    public boolean hasComp(String compName) {
+        if (compMirrors == null) compMirrors = new Array<>();
+        return findCompMirror(compName) != null;
+    }
+
+    /** 兼容旧的必需组件入口。 */
+    public CompMirror getCompJson(String compName) { return getCompMirror(compName); }
+
     private String getTag(){
         return getClass().getSimpleName();
     }

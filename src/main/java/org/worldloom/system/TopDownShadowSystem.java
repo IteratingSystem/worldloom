@@ -53,6 +53,7 @@ public class TopDownShadowSystem extends BaseSystem {
     private final float worldScale;
     private final TopDownShadowConfig config;
     private final SunLightConfig sunConfig;
+    private float maxCasterHeight;
     private final IntArray sortedShadowEntities = new IntArray();
     private final IntArray visibleReceivers = new IntArray();
     private final Rectangle receiverView = new Rectangle();
@@ -311,27 +312,43 @@ public class TopDownShadowSystem extends BaseSystem {
 
     /** 只排序观察图投影者，保留屏外投影者以允许其阴影进入相机画面。 */
     private void sortShadowEntities() {
-        sortedShadowEntities.clear();
         IntBag entities = shadowSubscription.getEntities();
-        int[] ids = entities.getData();
+        int count = 0;
+        maxCasterHeight = 0;
         for (int i = 0; i < entities.size(); i++) {
-            int entityId = ids[i];
-            if (MapVisibility.inViewedMap(world, entityId) && isRenderable(mRender.get(entityId))) {
-                sortedShadowEntities.add(entityId);
+            int id = entities.get(i);
+            if (!MapVisibility.inViewedMap(world, id) || !isRenderable(mRender.get(id))) continue;
+            if (count == shadowOrderSlots.size) shadowOrderSlots.add(new ShadowOrder());
+            ShadowOrder entry = shadowOrderSlots.get(count);
+            entry.entityId = id;
+            entry.footY = getFootY(id);
+            entry.ordinal = count++;
+            if (pointLights.hasViewedLights()) maxCasterHeight = Math.max(maxCasterHeight, getMaximumHeight(id));
+        }
+        // 槽位始终对应订阅序号，运动但未改变相对顺序时也无需重新排序。
+        if (shadowOrder.size != count) {
+            shadowOrder.clear();
+            for (int i = 0; i < count; i++) shadowOrder.add(shadowOrderSlots.get(i));
+        }
+        for (int i = 1; i < count; i++) {
+            if (shadowOrder.get(i - 1).compareTo(shadowOrder.get(i)) > 0) {
+                shadowOrder.sort();
+                break;
             }
         }
-        shadowOrder.clear();
-        for (int i = 0; i < sortedShadowEntities.size; i++) {
-            if (i == shadowOrderSlots.size) shadowOrderSlots.add(new ShadowOrder());
-            ShadowOrder entry = shadowOrderSlots.get(i);
-            entry.entityId = sortedShadowEntities.get(i);
-            entry.footY = getFootY(entry.entityId);
-            entry.ordinal = i;
-            shadowOrder.add(entry);
+        sortedShadowEntities.clear();
+        for (int i = 0; i < count; i++) sortedShadowEntities.add(shadowOrder.get(i).entityId);
+    }
+
+    /** 脚点按降序排列，跳过点光半径加最高投影高度仍无法触达的区域。 */
+    private int firstCaster(float upper) {
+        int low = 0, high = shadowOrder.size;
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (shadowOrder.get(middle).footY > upper) low = middle + 1;
+            else high = middle;
         }
-        shadowOrder.sort();
-        for (int i = 0; i < shadowOrder.size; i++)
-            sortedShadowEntities.set(i, shadowOrder.get(i).entityId);
+        return low;
     }
 
     /** 收集屏幕接收者，并为太阳的高度射线保留接收者在屏外的完整轮廓。 */
@@ -525,6 +542,15 @@ public class TopDownShadowSystem extends BaseSystem {
             + Math.abs(axis.z) * halfHeightRange;
     }
 
+    /** 用包围盒在光轴上的投影保守排除完全落在阴影图外的精灵。 */
+    private boolean overlapsLightAxis(Vector3 axis, float min, float span, float foot, float depth) {
+        float halfX = entityBounds.width * 0.5f, halfZ = entityBounds.height * 0.5f;
+        float center = axis.x * (entityBounds.x + halfX) + axis.y * foot
+            + axis.z * (entityBounds.y + halfZ - foot);
+        float extent = projectedHalfExtent(axis, halfX, Math.abs(depth) * 0.5f, halfZ) + 1f;
+        return center + extent >= min && center - extent <= min + span;
+    }
+
     private void renderVolumeEntity(int entityId) {
         Render render = mRender.get(entityId);
         Pos pos = mPos.get(entityId);
@@ -550,11 +576,15 @@ public class TopDownShadowSystem extends BaseSystem {
     private void renderVolumeRegion(int entityId, Render render, Pos pos,
                                     TextureRegion region, float extraY,
                                     float footY) {
+        float depth = getShadowDepth(entityId, region);
+        RenderGeometry.bounds(render, pos, region, extraY, worldScale, entityBounds);
+        // 与 light_space_caster.vert 使用同一个脚点及纵深，在光空间裁剪，完整保留屏外投影。
+        if (!overlapsLightAxis(lightAxisU, lightUvMinX, lightUvSizeX, footY, depth)
+            || !overlapsLightAxis(lightAxisV, lightUvMinY, lightUvSizeY, footY, depth)) return;
         ShadowVolumeGeometry geometry = opaqueRegions.getVolume(region);
         if (geometry != null && geometry.vertexCount() == 0) return;
         float drawX = worldScale * (pos.x + render.offsetX);
         float drawY = worldScale * (pos.y + render.offsetY + extraY);
-        float depth = getShadowDepth(entityId, region);
         lightSpaceCasterShader.setUniformf("u_drawPosition", drawX, drawY);
         lightSpaceCasterShader.setUniformf(
             "u_origin", render.originX, render.originY);
@@ -669,7 +699,11 @@ public class TopDownShadowSystem extends BaseSystem {
     /** 绘制能影响当前点光的投影者，返回纵深扩展所需的最大深度。 */
     private float renderProjectedCasters(TopDownShadowLight light, int excludedCaster) {
         float maximumDepth = 0f;
-        for (int i = 0; i < sortedShadowEntities.size; i++) {
+        light.getShadowPosition(lightPosition);
+        float radius = light.getShadowRange() + maxCasterHeight + 0.01f;
+        float lower = lightPosition.y - radius;
+        for (int i = firstCaster(lightPosition.y + radius); i < sortedShadowEntities.size; i++) {
+            if (shadowOrder.get(i).footY < lower) break;
             int entityId = sortedShadowEntities.get(i);
             if (entityId == excludedCaster || !isCasterInRange(entityId, light)) {
                 continue;

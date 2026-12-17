@@ -41,6 +41,7 @@ public final class WorldloomEngine implements AutoCloseable {
 
     public void resize(int width, int height) {
         requireActive();
+        if (width <= 1 || height <= 1) return;
         CameraEvent event = new CameraEvent(CameraEvent.RESIZE);
         event.width = width;
         event.height = height;

@@ -104,6 +104,7 @@ public class B2dBody extends SerializeComponent implements Disposable {
         bodyDef.position.set(worldScale*posX, worldScale*posY);
 
         body = b2dWorld.createBody(bodyDef);
+        b2dSystem.bodyActivityChanged(b2dWorld);
         body.setLinearDamping(linearDamping);
 
         // 图集只解析一次；各实例仍独立创建Shape，不修改共享FixDef的动作名或帧号。
@@ -384,6 +385,7 @@ public class B2dBody extends SerializeComponent implements Disposable {
         float scale = Worldloom.config().getWorldScale();
         targetDef.position.set(pixelX * scale, pixelY * scale);
         Body target = targetWorld.createBody(targetDef);
+        world.getSystem(B2dSystem.class).bodyActivityChanged(targetWorld);
         try {
             target.setUserData(body.getUserData());
             for (Fixture fixture : body.getFixtureList()) {
