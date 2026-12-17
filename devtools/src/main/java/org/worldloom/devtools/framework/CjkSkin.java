@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeBitmapFontData;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.utils.Json;
@@ -26,15 +27,14 @@ public final class CjkSkin extends Skin {
     };
 
 
-    private final BitmapFont font;
+    private final FreeTypeBitmapFontData data = new FreeTypeBitmapFontData();
+    private FreeTypeFontGenerator generator;
+    private BitmapFont font;
+    private boolean disposed;
 
-    /**
-     * 私有构造，使用 {@link #create(int, java.nio.file.Path)} 创建。
-     *
-     * @param font 替换皮肤内所有位图字体的中文字体
-     */
-    private CjkSkin(BitmapFont font) {
-        this.font = font;
+    /** 由 Skin 持有图集，关闭时一并回收图集纹理。 */
+    private CjkSkin(TextureAtlas atlas) {
+        super(atlas);
     }
 
     /**
@@ -45,16 +45,40 @@ public final class CjkSkin extends Skin {
      * @throws IllegalStateException 找不到任何可用的中文字体时抛出
      */
     public static Skin create(int fontSize, java.nio.file.Path fallback) {
-        FreeTypeFontGenerator generator = new FreeTypeFontGenerator(findFont(fallback));
+        FileHandle fontFile = findFont(fallback);
         FreeTypeFontParameter parameter = new FreeTypeFontParameter();
         parameter.size = fontSize;
         parameter.incremental = true;
         parameter.minFilter = Texture.TextureFilter.Linear;
         parameter.magFilter = Texture.TextureFilter.Linear;
-        CjkSkin skin = new CjkSkin(generator.generateFont(parameter));
-        skin.addRegions(new TextureAtlas(Gdx.files.classpath(ATLAS)));
-        skin.load(Gdx.files.classpath(JSON));
-        return skin;
+        CjkSkin skin = new CjkSkin(new TextureAtlas(Gdx.files.classpath(ATLAS)));
+        try {
+            skin.generator = new FreeTypeFontGenerator(fontFile);
+            skin.font = skin.generator.generateFont(parameter, skin.data);
+            skin.load(Gdx.files.classpath(JSON));
+            return skin;
+        } catch (RuntimeException | Error failure) {
+            skin.dispose();
+            throw failure;
+        }
+    }
+
+    /** Skin 按名称逐份释放资源，先移除共享字体的所有别名，再统一回收字形页和增量生成器。 */
+    @Override
+    public void dispose() {
+        if (disposed) return;
+        disposed = true;
+        var fonts = getAll(BitmapFont.class);
+        if (fonts != null) {
+            var entries = fonts.entries();
+            while (entries.hasNext()) {
+                if (entries.next().value == font) entries.remove();
+            }
+        }
+        if (font != null) font.dispose();
+        data.dispose();
+        if (generator != null) generator.dispose();
+        super.dispose();
     }
 
     /**

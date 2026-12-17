@@ -1729,8 +1729,8 @@ int correct = PixelPalette.countMatches(target, paintedIndices);
 
 ~~~groovy
 dependencies {
-    implementation "com.github.IteratingSystem:worldloom:4.29.1:tilepack@jar"
-    implementation "com.github.IteratingSystem:worldloom:4.29.1:devtools@jar"
+    implementation "com.github.IteratingSystem:worldloom:4.29.2:tilepack@jar"
+    implementation "com.github.IteratingSystem:worldloom:4.29.2:devtools@jar"
     implementation "com.badlogicgames.gdx:gdx:1.14.2"
     implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:1.14.2"
     implementation "com.badlogicgames.gdx:gdx-platform:1.14.2:natives-desktop"
