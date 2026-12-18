@@ -339,12 +339,18 @@ public class B2dBody extends SerializeComponent implements Disposable {
      * @return contactFixtures
      */
     public Bag<Fixture> getContactFixtures(CategoryBits categoryBits){
-        Bag<Fixture> contactFixtures = new Bag<>();
-        for (Fixture fixture : body.getFixtureList()) {
-            if (fixture.getFilterData().categoryBits == categoryBits.getBit())
-                collectContacts(fixture, contactFixtures);
+        Bag<Fixture> result = new Bag<>();
+        collectContactFixtures(categoryBits, result);
+        return result;
+    }
+
+    /** 将指定类别夹具的当前接触追加到调用方缓冲，调用方在使用完毕后清空，切勿跨物理步持有夹具。 */
+    public void collectContactFixtures(CategoryBits categoryBits, Bag<Fixture> output) {
+        var fixtures = body.getFixtureList();
+        for (int i = 0; i < fixtures.size; i++) {
+            Fixture fixture = fixtures.get(i);
+            if (fixture.getFilterData().categoryBits == categoryBits.getBit()) collectContacts(fixture, output);
         }
-        return contactFixtures;
     }
     /**
      * 获取夹具的主人(实体)

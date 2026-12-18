@@ -17,6 +17,7 @@ import net.mostlyoriginal.api.system.delegate.EntityProcessPrincipal;
 import org.worldloom.component.*;
 import org.worldloom.render.MapVisibility;
 import org.worldloom.render.RenderGeometry;
+import org.worldloom.shader.EntityShaderLibrary;
 
 /** 在观察地图内绘制精灵，裁剪只影响绘制，不影响动画和游戏逻辑更新。 */
 @Wire
@@ -28,6 +29,11 @@ public class RenderFrameSystem extends DeferredEntityProcessingSystem {
     private M<Pos> mPos;
     private M<ShaderComp> mShaderComp;
     private M<SoarHeight> mSoarHeight;
+    private final EntityShaderLibrary entityShaders = new EntityShaderLibrary();
+
+    /** 本世界实体共用程序目录，生命周期由本系统管理。 */
+    public EntityShaderLibrary entityShaders() { return entityShaders; }
+
     private final Rectangle drawBounds = new Rectangle();
     private final float worldScale;
     private Batch batch;
@@ -79,11 +85,15 @@ public class RenderFrameSystem extends DeferredEntityProcessingSystem {
         if (!render.visible || render.keyframe == null || render.keyframe.getTexture() == null) {
             return false;
         }
-        if (mShaderComp.has(entityId)) {
-            return true;
-        }
+        float padding = mShaderComp.has(entityId) ? mShaderComp.get(entityId).cullPadding() : 0;
+        if (padding < 0) return true;
         float height = mSoarHeight.has(entityId) ? mSoarHeight.get(entityId).height : 0f;
         RenderGeometry.bounds(render, mPos.get(entityId), height, worldScale, drawBounds);
+        if (padding > 0) {
+            float extra = padding * worldScale;
+            drawBounds.set(drawBounds.x - extra, drawBounds.y - extra,
+                drawBounds.width + 2 * extra, drawBounds.height + 2 * extra);
+        }
         return view.x <= drawBounds.x + drawBounds.width && view.x + view.width >= drawBounds.x
             && view.y <= drawBounds.y + drawBounds.height && view.y + view.height >= drawBounds.y;
     }
@@ -136,5 +146,6 @@ public class RenderFrameSystem extends DeferredEntityProcessingSystem {
     @Override protected void dispose() {
         for (ShaderComp shader : shaderOwners.values()) shader.dispose();
         shaderOwners.clear();
+        entityShaders.dispose();
     }
 }

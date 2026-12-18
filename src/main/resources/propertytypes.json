@@ -450,6 +450,16 @@
         "id": 22,
         "members": [
             {
+                "name": "shaderSet",
+                "type": "string",
+                "value": ""
+            },
+            {
+                "name": "initialShader",
+                "type": "string",
+                "value": ""
+            },
+            {
                 "name": "fragmentName",
                 "type": "string",
                 "value": "str"

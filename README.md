@@ -613,7 +613,25 @@ public class HurtUniforms extends ShaderUniforms {
 
 然后把 `ShaderComp.uniformSimpleName` 设为 `HurtUniforms`。该类必须位于 `ReflectionManager` 配置的游戏根包下。
 
-4.19.4起，实体Uniform回调在Batch完成旧绘制、切换到目标程序后执行，同程序的不同参数也隔离提交。4.19.5补齐普通实体快速路径：无自定义程序时直接绘制，不切换Shader或额外flush。回调仅设置本实体的表现参数，不能切换Batch、持有它或承担游戏逻辑计时；辅助纹理使用非0号槽，引擎在绘制前恢复0号槽。回调或绘制异常时仍恢复原Batch程序。`ShaderComp`独占自己编译的程序，重载先释放旧程序；源码缺失、编译或回调构造失败会清空结果并回退普通绘制。通过`EntityDeleter`删除、直接`world.delete`/移除ShaderComp及世界退出均回收程序，重复释放安全；移除Render、隐藏或切图不会释放仍挂载的ShaderComp。源纹理与Shader源码仍由应用资源容器持有。
+4.19.4起，实体Uniform回调在Batch完成旧绘制、切换到目标程序后执行，同程序的不同参数也隔离提交。4.19.5补齐普通实体快速路径：无自定义程序时直接绘制，不切换Shader或额外flush。回调仅设置本实体的表现参数，不能切换Batch、持有它或承担游戏逻辑计时；辅助纹理使用非0号槽，引擎在绘制前恢复0号槽。回调或绘制异常时仍恢复原Batch程序。旧式单程序配置的 `ShaderComp` 独占自己编译的程序，重载先释放旧程序；源码缺失、编译或回调构造失败会清空结果并回退普通绘制。通过`EntityDeleter`删除、直接`world.delete`/移除ShaderComp及世界退出均回收程序，重复释放安全；移除Render、隐藏或切图不会释放仍挂载的ShaderComp。源纹理与Shader源码仍由应用资源容器持有。
+
+#### 4.31.0 命名着色器切换
+
+在 Tiled 的同一个 `ShaderComp` 中填写 `shaderSet=data/actor_shaders.json`，`initialShader` 留空即普通绘制，也可填一项效果名。文件相对游戏资源根目录。示例中的 shader 和回调由游戏提供。
+
+```json
+{"shaders":[
+  {"name":"HIT","vertex":"shader/default","fragment":"shader/hit","uniforms":"HurtUniforms","padding":0},
+  {"name":"WIND","vertex":"shader/wind","fragment":"shader/default","padding":4}
+]}
+```
+
+在状态切换或场景变化时，绘制前调用 `shader.changeShader("HIT")`。未知名称返回 false 并保留当前效果。`currentShader()` 查询当前名称，`resetShader()` 或切换到保留名 `NORMAL` 恢复普通绘制。每次只激活一个效果。运行中的临时选择不写入存档，读档时由游戏状态决定。不要从 uniform 回调内部切换。
+
+设置了 shaderSet 后优先使用该文件。按世界首次加载配置，按顶点、片元和回调名共用程序，退出世界统一释放。每个实体的每个选项各有回调实例，回调每次绘制都需写全本次参数，不能释放共享程序。切换不触发编译。配置错误回退普通绘制，单个选项加载失败跳过该项。padding 单位为世界源像素，0 适用于不位移的片元效果，正值覆盖最大位移，默认 -1 保守跳过裁剪。原有单程序可以用 DEFAULT 切回。
+
+`B2dBody.collectContactFixtures(category, output)` 将接触追加到复用的 Bag，使用后立即 clear。保留原 getContactFixtures 接口。
+`LongPressListener.acceptsKey(keycode)` 可过滤键位。只关心短按时令 `needsLongPress()` 返回 false。没有监听请求到时通知时，标准键只记录按下时间，在松开时判定是否短于 500 毫秒。旧监听器默认行为不变。
 
 ### 10.3 Shader 瓦片层
 
