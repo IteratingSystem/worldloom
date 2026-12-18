@@ -794,12 +794,15 @@ WorldloomEngine engine = Worldloom.engineBuilder()
 阴影高度不需要在组件中填写。系统使用精灵实际绘制位置计算脚点：
 
 ```text
-脚点Y = (Pos.y + Render.offsetY + SoarHeight.height + ZIndex.offset)
+脚点偏移 = footOffsetY >= 0 ? footOffsetY × abs(Render.scaleHeight) : ZIndex.offset
+脚点Y = (Pos.y + Render.offsetY + SoarHeight.height + 脚点偏移)
          * WORLD_SCALE
 像素高度 = max(0, 像素世界Y - 脚点Y)
 ```
 
-因此 `ZIndex.offset` 同时确定排序脚点和阴影高度起点。高度图/接收片元将脚点以下高度按0处理；太阳投影体保留有符号高度以维持前后面与侧面连续，地下部分由深度比较排除，不会从地下向地上投影。系统每帧读取当前 `Render.keyframe`，支持 `textureSheets`、缩放、翻转、旋转及动画偏移。
+4.32.0 起，Tiled 中可单独配置 `TopDownShadow.footOffsetY`。默认 -1 沿用 `ZIndex.offset`，0 对齐绘制底边，正数表示从底边向上量取的源像素。举例来说，32×32 精灵的待机帧底部留白 13 像素就填 13，跳跃帧继续沿用该值。此设置仅改变太阳与俯视点光源的阴影脚点，不改变排序或碰撞。
+
+高度图/接收片元将脚点以下高度按0处理；太阳投影体保留有符号高度以维持前后面与侧面连续，地下部分由深度比较排除，不会从地下向地上投影。系统每帧读取当前 `Render.keyframe`，支持 `textureSheets`、缩放、翻转、旋转及动画偏移。
 
 运行时可以调整太阳方位和高度：
 
