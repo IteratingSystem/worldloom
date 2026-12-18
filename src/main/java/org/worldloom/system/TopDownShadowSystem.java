@@ -991,13 +991,11 @@ public class TopDownShadowSystem extends BaseSystem {
             && render.keyframe.getTexture() != null;
     }
 
-    /** 太阳和俯视点光源的投影、受影和高度图共用脚点，保持渲染排序独立。 */
+    /** 在共用地面脚点上叠加腾空高度，太阳和俯视点光的投影、受影及高度图均忽略排序修正。 */
     private float getFootY(int entityId) {
         Pos pos = mPos.get(entityId);
         Render render = mRender.get(entityId);
-        float foot = mTopDownShadow.get(entityId).resolveFootOffsetY(
-            mZIndex.get(entityId).offset, render.scaleHeight);
-        return worldScale * (pos.y + render.offsetY + getSoarHeight(entityId) + foot);
+        return worldScale * (mZIndex.get(entityId).footY(pos, render) + getSoarHeight(entityId));
     }
 
     private float getSoarHeight(int entityId) {

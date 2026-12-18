@@ -369,7 +369,12 @@
                 "value": 0
             },
             {
-                "name": "offset",
+                "name": "footOffsetY",
+                "type": "float",
+                "value": 0
+            },
+            {
+                "name": "sortOffsetY",
                 "type": "float",
                 "value": 0
             }
@@ -694,11 +699,6 @@
                 "name": "depth",
                 "type": "float",
                 "value": 0
-            },
-            {
-                "name": "footOffsetY",
-                "type": "float",
-                "value": -1
             }
         ],
         "name": "TopDownShadow",

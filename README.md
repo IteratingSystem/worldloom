@@ -343,7 +343,7 @@ public class Health extends SerializeComponent {
 | --- | --- |
 | `Pos` | 实体 `x/y`；可 `set`、`copy`，并与 `B2dBody` 同步 |
 | `Render` | 当前纹理帧、可见性、翻转、偏移、缩放和旋转；只有 `visible` 被序列化 |
-| `ZIndex` | 控制批次排序；`followY` 开启后按纵坐标更新 |
+| `ZIndex` | 通过 `footY(pos, render)` 共享地面脚点，`followY` 开启后按 `sortY(pos, render)` 排序 |
 | `B2dBody` | 根据 Tiled 对象/瓦片对象重建 Body 和 Fixture；支持 `setPos`、`flipX` |
 | `StateComp` | 通过枚举简单类名建立 gdx-ai 状态机，保存前记录当前状态 |
 | `StoryComp` | 保存 Ink 剧本名称、运行状态和初始节点；语言与具体剧情逻辑由游戏实现 |
@@ -794,13 +794,15 @@ WorldloomEngine engine = Worldloom.engineBuilder()
 阴影高度不需要在组件中填写。系统使用精灵实际绘制位置计算脚点：
 
 ```text
-脚点偏移 = footOffsetY >= 0 ? footOffsetY × abs(Render.scaleHeight) : ZIndex.offset
-脚点Y = (Pos.y + Render.offsetY + SoarHeight.height + 脚点偏移)
-         * WORLD_SCALE
-像素高度 = max(0, 像素世界Y - 脚点Y)
+地面脚点Y = Pos.y + Render.offsetY + ZIndex.footOffsetY × abs(Render.scaleHeight)
+排序层级 = 地图像素高度 - (地面脚点Y + ZIndex.sortOffsetY)
+投影脚点Y = (地面脚点Y + SoarHeight.height) × WORLD_SCALE
+像素高度 = max(0, 像素世界Y - 投影脚点Y)
 ```
 
-4.32.0 起，Tiled 中可单独配置 `TopDownShadow.footOffsetY`。默认 -1 沿用 `ZIndex.offset`，0 对齐绘制底边，正数表示从底边向上量取的源像素。举例来说，32×32 精灵的待机帧底部留白 13 像素就填 13，跳跃帧继续沿用该值。此设置仅改变太阳与俯视点光源的阴影脚点，不改变排序或碰撞。
+5.0.0 起，在 Tiled 的 `ZIndex` 上配置 `footOffsetY`（源像素，默认 0 对齐绘制底边，正值向上，负值向下）。例如 32×32 精灵待机帧底部留白 13 像素就填 13，跳跃帧沿用该值。游戏侧倒影、脚印等调用 `zIndex.footY(pos, render)` 获取地图像素坐标。无 Render 时按原尺寸且无绘制偏移计算。
+
+`sortOffsetY` 仅在 `followY` 开启时参与排序，单位为地图像素，默认 0，正值让精灵更早绘制，负值更晚。固定层级继续直接使用 `index`。从 4.x 升级时，删除 `TopDownShadow.footOffsetY` 和 `ZIndex.offset`，真实脚点移入 `ZIndex.footOffsetY`，纯遮挡修正移入 `sortOffsetY`。已经由 Render 提供的动画偏移无需重复填写。
 
 高度图/接收片元将脚点以下高度按0处理；太阳投影体保留有符号高度以维持前后面与侧面连续，地下部分由深度比较排除，不会从地下向地上投影。系统每帧读取当前 `Render.keyframe`，支持 `textureSheets`、缩放、翻转、旋转及动画偏移。
 
