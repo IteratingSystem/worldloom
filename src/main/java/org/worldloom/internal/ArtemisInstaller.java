@@ -12,7 +12,7 @@ import net.mostlyoriginal.api.event.common.EventSystem;
 import net.mostlyoriginal.api.event.common.SubscribeAnnotationFinder;
 import net.mostlyoriginal.api.event.dispatcher.FastEventDispatcher;
 import net.mostlyoriginal.api.plugin.extendedcomponentmapper.ExtendedComponentMapperPlugin;
-import net.mostlyoriginal.plugin.ProfilerPlugin;
+import net.mostlyoriginal.plugin.profiler.ProfilerSystem;
 import org.worldloom.EnginePhase;
 import org.worldloom.WorldloomConfig;
 import org.worldloom.WorldloomSystemRegistry;
@@ -84,7 +84,8 @@ public final class ArtemisInstaller {
             config.getWorldScale());
 
         builder.dependsOn(ExtendedComponentMapperPlugin.class);
-        builder.dependsOn(ProfilerPlugin.class);
+        // 沿用 ProfilerPlugin 的界面优先级，采样策略由 WorldConstruction 在构造前注册。
+        builder.dependsOn(WorldConfigurationBuilder.Priority.LOWEST + 1000, ProfilerSystem.class);
         builder.dependsOn(TagManager.class);
         builder.dependsOn(PlayerManager.class);
         builder.dependsOn(TeamManager.class);

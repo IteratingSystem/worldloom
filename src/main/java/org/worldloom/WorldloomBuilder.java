@@ -96,7 +96,7 @@ public final class WorldloomBuilder {
             shadowConfig,
             sunLightConfig,
             tileLayerShaders);
-        World world = WorldConstruction.create(worldBuilder.build());
+        World world = WorldConstruction.create(worldBuilder);
         return new WorldloomEngine(world);
     }
 }

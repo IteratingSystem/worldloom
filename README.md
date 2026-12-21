@@ -1160,7 +1160,7 @@ Portal根据运行模式采用不同事务，不应混用两种生命周期：
 同时依赖：
 
 - `ExtendedComponentMapperPlugin`
-- `ProfilerPlugin`
+- `ProfilerPlugin` 默认按 P 依次打开半屏、全屏、关闭系统耗时面板。构造失败清理保留插件的调用策略，启用采样后可查看帧与各系统耗时。
 - `TagManager`
 - `PlayerManager`
 - `TeamManager`
