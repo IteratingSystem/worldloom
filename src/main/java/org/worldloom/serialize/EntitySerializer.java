@@ -334,7 +334,7 @@ public class EntitySerializer {
     }
 
     /** 常用镜像类型直接复制；其余DTO沿用现有JSON契约，不另引入反射复制框架。 */
-    private static Object copySnapshotValue(Object value) {
+    public static Object copySnapshotValue(Object value) {
         if (value == null || value instanceof String || value instanceof Number
             || value instanceof Boolean || value instanceof Character || value instanceof Enum<?>) return value;
         if (value instanceof EntityDatum entity) return copyEntityDatum(entity);

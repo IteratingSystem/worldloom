@@ -1787,3 +1787,7 @@ WorldloomDevTools.builder().title("Project Tools")
 - `EntityDatum.findCompMirror("组件名")` 可空且不打印缺失日志，适合可选属性。常用的大镜像按位置复用查询，索引不写入存档。
 - 观察图持续步进，后台仅在无关节、无接触且确认全静态时跳步。引擎刚体创建、跨图和静态几何变更主动失效，直接调用原生接口改变刚体类型或等数量替换时调用 `world.getSystem(B2dSystem.class).bodyActivityChanged(physics)`。未通知时最多间隔 19 个物理帧复核。
 - 太阳在光空间按精灵体积裁剪，点光按脚点高度范围筛选，相对顺序未变时复用排序。缩放事件忽略无可绘制区域的 0 或 1 像素尺寸，宿主还应暂停这些帧的渲染。
+
+### 后台存档
+
+在游戏线程调用 `var snapshot = engine.captureSave()`，再把 `snapshot.encode()` 和写盘放入同一个后台任务。交接后不要修改快照。活动世界、模板及系统字段与该快照分离，格式与同步 `engine.createSaveJson()` 相同，读取仍调用 `Worldloom.loadGame(json)`。

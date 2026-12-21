@@ -92,11 +92,44 @@ public class GameSnapshotManager {
     /** 常驻会话按实际归属捕获全部地图，空图也覆盖旧存档；旧模式只捕获当前图。 */
     public void captureCurrentWorld(World world) {
         requireWorldState();
+        capture(world, gameSnapshot);
+    }
+
+    /** 主线程捕获独立快照，后台编码不读活动世界，也不与联机全量快照共享镜像。 */
+    public GameSnapshot captureSave(World world) {
+        requireWorldState();
+        GameSnapshot snapshot = new GameSnapshot();
+        snapshot.saveFormatVersion = gameSnapshot.saveFormatVersion;
+        capture(world, snapshot);
+        // 未加载的地图和模板仍需随档保存，不能把共享模板索引交给后台。
+        for (var entry : gameSnapshot.entityData) {
+            if (snapshot.entityData.containsKey(entry.key)) continue;
+            EntityData copy = new EntityData();
+            for (EntityDatum datum : entry.value) copy.add(EntitySerializer.copyEntityDatum(datum));
+            snapshot.entityData.put(entry.key, copy);
+        }
+        for (var entry : gameSnapshot.systemProps) {
+            if (snapshot.systemProps.containsKey(entry.key)) continue;
+            Properties copy = new Properties();
+            for (Property field : entry.value) {
+                Property value = new Property();
+                value.key = field.key;
+                value.type = field.type;
+                value.value = EntitySerializer.copySnapshotValue(field.value);
+                copy.add(value);
+            }
+            snapshot.systemProps.put(entry.key, copy);
+        }
+        return snapshot;
+    }
+
+    /** 两种快照共用地图分组和系统生命周期，输出到调用方指定的容器。 */
+    private void capture(World world, GameSnapshot output) {
         TiledMapSystem tiledMapSystem = world.getSystem(TiledMapSystem.class);
         String currentMap = tiledMapSystem.getCurrent();
-        gameSnapshot.curtMap = currentMap;
+        output.curtMap = currentMap;
         if (!Worldloom.config().isResidentMode()) {
-            gameSnapshot.entityData.put(currentMap, EntitySerializer.createEntityData(world));
+            output.entityData.put(currentMap, EntitySerializer.createEntityData(world));
         } else {
             ObjectMap<String, EntityData> grouped = new ObjectMap<>();
             for (String mapId : Worldloom.config().getResidentMaps()) grouped.put(mapId, new EntityData());
@@ -107,9 +140,9 @@ public class GameSnapshotManager {
                 target.add(entity);
             }
             for (ObjectMap.Entry<String, EntityData> map : grouped)
-                gameSnapshot.entityData.put(map.key, map.value);
+                output.entityData.put(map.key, map.value);
         }
-        captureSystemProperties(world);
+        captureSystemProperties(world, output);
     }
 
     /** Captures the running world and returns the complete multi-map save. */
@@ -209,7 +242,8 @@ public class GameSnapshotManager {
         return JsonManager.toJson(gameSnapshot);
     }
 
-    private void captureSystemProperties(World world) {
+    /** 同步复制系统字段，防止写盘期间的容器修改污染存档。 */
+    private void captureSystemProperties(World world, GameSnapshot output) {
         for (BaseSystem system : world.getSystems()) {
             Class<? extends BaseSystem> systemClass = system.getClass();
             if (!systemClass.isAnnotationPresent(SerializeSystem.class)) {
@@ -227,13 +261,13 @@ public class GameSnapshotManager {
                 property.key = field.getName();
                 property.type = field.getType().getName();
                 try {
-                    property.value = field.get(system);
+                    property.value = EntitySerializer.copySnapshotValue(field.get(system));
                 } catch (IllegalAccessException e) {
                     throw new RuntimeException("Unable to access field: " + field, e);
                 }
                 properties.add(property);
             }
-            gameSnapshot.systemProps.put(systemClass.getName(), properties);
+            output.systemProps.put(systemClass.getName(), properties);
         }
     }
 

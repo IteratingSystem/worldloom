@@ -67,6 +67,12 @@ public final class WorldloomEngine implements AutoCloseable {
         return world;
     }
 
+    /** 仅在游戏线程调用，返回不引用活动世界、可交给后台编码的独立存档。 */
+    public org.worldloom.manager.map.GameSnapshot captureSave() {
+        requireActive();
+        return GameSnapshotManager.getInstance().captureSave(world);
+    }
+
     public String createSaveJson() {
         requireActive();
         return GameSnapshotManager.getInstance().createSaveJson(world);
