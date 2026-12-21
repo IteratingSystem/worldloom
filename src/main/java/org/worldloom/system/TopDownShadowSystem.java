@@ -54,6 +54,9 @@ public class TopDownShadowSystem extends BaseSystem {
     private final TopDownShadowConfig config;
     private final SunLightConfig sunConfig;
     private float maxCasterHeight;
+    // Pos 可直接写入，每帧按实际脚点重新分桶，同一桶只计算一次投影范围。
+    private final com.badlogic.gdx.utils.LongMap<Boolean> shadowCells = new com.badlogic.gdx.utils.LongMap<>();
+    private static final int CELL_PIXELS = 256;
     private final IntArray sortedShadowEntities = new IntArray();
     private final IntArray visibleReceivers = new IntArray();
     private final Rectangle receiverView = new Rectangle();
@@ -261,7 +264,9 @@ public class TopDownShadowSystem extends BaseSystem {
         int previousActiveTexture = shadowView.captureTextureBindings();
         try {
             shadowView.beginCamera(cameraSystem.camera, bufferWidth, bufferHeight);
-            sortShadowEntities();
+            RenderGeometry.viewBounds(cameraSystem.camera, receiverView);
+            if (sunEnabled) updateSunLightSpace();
+            sortShadowEntities(sunEnabled);
             collectVisibleReceivers(sunEnabled);
             int heightWidth = ShadowView.heightMapSize(bufferWidth, receiverView.width,
                 receiverView.x - heightMapBounds.x,
@@ -310,18 +315,21 @@ public class TopDownShadowSystem extends BaseSystem {
         }
     }
 
-    /** 只排序观察图投影者，保留屏外投影者以允许其阴影进入相机画面。 */
-    private void sortShadowEntities() {
+    /** 按脚点分桶，只排序可能影响相机或可见灯光的实体；跨桶移动不依赖位置事件。 */
+    private void sortShadowEntities(boolean sunEnabled) {
+        shadowCells.clear();
         IntBag entities = shadowSubscription.getEntities();
         int count = 0;
         maxCasterHeight = 0;
         for (int i = 0; i < entities.size(); i++) {
             int id = entities.get(i);
             if (!MapVisibility.inViewedMap(world, id) || !isRenderable(mRender.get(id))) continue;
+            float foot = getFootY(id);
+            if (!mayAffectView(id, foot, sunEnabled)) continue;
             if (count == shadowOrderSlots.size) shadowOrderSlots.add(new ShadowOrder());
             ShadowOrder entry = shadowOrderSlots.get(count);
             entry.entityId = id;
-            entry.footY = getFootY(id);
+            entry.footY = foot;
             entry.ordinal = count++;
             if (pointLights.hasViewedLights()) maxCasterHeight = Math.max(maxCasterHeight, getMaximumHeight(id));
         }
@@ -340,6 +348,37 @@ public class TopDownShadowSystem extends BaseSystem {
         for (int i = 0; i < count; i++) sortedShadowEntities.add(shadowOrder.get(i).entityId);
     }
 
+    /** 只对确定能被桶包围的常规精灵粗筛；旋转、切片、大尺寸等走原精确路径。 */
+    private boolean mayAffectView(int id, float foot, boolean sunEnabled) {
+        Render r = mRender.get(id);
+        if (r.rotation != 0 || r.textureSheets != null && !r.textureSheets.isEmpty()) return true;
+        float size = CELL_PIXELS * worldScale, margin = size * .5f;
+        float width = r.keyframe.getRegionWidth() * r.scaleWidth * worldScale;
+        float height = r.keyframe.getRegionHeight() * r.scaleHeight * worldScale;
+        float left = (mPos.get(id).x + r.offsetX) * worldScale;
+        float bottom = (mPos.get(id).y + r.offsetY + getSoarHeight(id)) * worldScale;
+        float dx = r.originX * (1 - worldScale * r.scaleWidth);
+        float dy = r.originY * (1 - worldScale * r.scaleHeight);
+        float x = left + width * .5f;
+        if (Math.abs(dx) + Math.abs(width) * .5f > margin
+            || Math.abs(bottom - foot + dy) > margin || Math.abs(bottom - foot + dy + height) > margin
+            || bottom + Math.abs(height) - foot > margin || getShadowDepth(id, r.keyframe) > size)
+            return true;
+        int col = MathUtils.floor(x / size), row = MathUtils.floor(foot / size);
+        long key = ((long) col << 32) | (row & 0xffffffffL);
+        Boolean known = shadowCells.get(key);
+        if (known != null) return known;
+        float cx = (col + .5f) * size, cy = (row + .5f) * size;
+        entityBounds.set(cx - size, cy - size, 2 * size, 2 * size);
+        // 光轴计算中的高度相对于脚点；桶内地面纵深为脚点范围加上物体厚度。
+        boolean visible = receiverView.overlaps(entityBounds)
+            || (sunEnabled && overlapsLightAxis(lightAxisU, lightUvMinX, lightUvSizeX, cy, 2 * size)
+                && overlapsLightAxis(lightAxisV, lightUvMinY, lightUvSizeY, cy, 2 * size))
+            || pointLights.affectsCell(cx, cy, size);
+        shadowCells.put(key, visible);
+        return visible;
+    }
+
     /** 脚点按降序排列，跳过点光半径加最高投影高度仍无法触达的区域。 */
     private int firstCaster(float upper) {
         int low = 0, high = shadowOrder.size;
@@ -354,7 +393,6 @@ public class TopDownShadowSystem extends BaseSystem {
     /** 收集屏幕接收者，并为太阳的高度射线保留接收者在屏外的完整轮廓。 */
     private void collectVisibleReceivers(boolean sunEnabled) {
         visibleReceivers.clear();
-        RenderGeometry.viewBounds(cameraSystem.camera, receiverView);
         heightMapBounds.set(receiverView);
         float worldPerTexelY = receiverView.height / bufferHeight;
         for (int i = 0; i < sortedShadowEntities.size; i++) {
@@ -459,7 +497,6 @@ public class TopDownShadowSystem extends BaseSystem {
 
     /** 从太阳视角渲染带深度和实体ID的立体剪影。 */
     private void renderSunShadowMap() {
-        updateSunLightSpace();
         buffers.sunShadowMap.begin();
         Gdx.gl.glClearColor(0f, 0f, 0f, 0f);
         Gdx.gl.glClearDepthf(1f);

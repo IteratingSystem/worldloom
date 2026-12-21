@@ -106,6 +106,17 @@ final class ShadowPointLights {
         }
     }
 
+    /** 桶半宽和额外投影高度合计为 padding，球形范围取外接方形，随后仍逐实体精确判断。 */
+    boolean affectsCell(float x, float y, float padding) {
+        for (int i = 0; i < viewedLights.size(); i++) {
+            var light = mTopDownPointLight.get(viewedLights.get(i)).light;
+            light.getShadowPosition(lightPosition);
+            float reach = light.getShadowRange() + padding + .01f;
+            if (Math.abs(lightPosition.x - x) <= reach && Math.abs(lightPosition.y - y) <= reach) return true;
+        }
+        return false;
+    }
+
     /** 逐灯传递所属实体与灯光组件，屏外光源仍可照亮视域内区域。 */
     void render(com.badlogic.gdx.graphics.OrthographicCamera camera,
                 java.util.function.ObjIntConsumer<org.worldloom.component.TopDownPointLight> composite) {

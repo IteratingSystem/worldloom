@@ -1791,3 +1791,5 @@ WorldloomDevTools.builder().title("Project Tools")
 ### 后台存档
 
 在游戏线程调用 `var snapshot = engine.captureSave()`，再把 `snapshot.encode()` 和写盘放入同一个后台任务。交接后不要修改快照。活动世界、模板及系统字段与该快照分离，格式与同步 `engine.createSaveJson()` 相同，读取仍调用 `Worldloom.loadGame(json)`。
+
+俯视投影自动按脚点分桶筛选相机、太阳光空间和可见点光源的候选，无需配置地图。旋转、切片及超出保守边界的精灵仍使用原有逐个筛选。
