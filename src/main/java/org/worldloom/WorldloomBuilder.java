@@ -13,6 +13,7 @@ import org.worldloom.light.SunLightConfig;
 import org.worldloom.light.TopDownShadowConfig;
 import org.worldloom.manager.map.GameSnapshotManager;
 import org.worldloom.shader.TileLayerShaderConfig;
+import org.worldloom.system.LightBeamSystem;
 
 /** 构建一个包含引擎系统和游戏业务系统的运行实例。 */
 public final class WorldloomBuilder {
@@ -27,6 +28,8 @@ public final class WorldloomBuilder {
 
     WorldloomBuilder(WorldloomConfig config) {
         this.config = config;
+        // 允许游戏在同一阶段显式安排云影、天气等效果与光束的先后顺序。
+        systems.add(EnginePhase.POST_AMBIENT, new LightBeamSystem(config.getWorldScale()));
     }
 
     public WorldloomBuilder addModule(WorldloomGameModule module) {

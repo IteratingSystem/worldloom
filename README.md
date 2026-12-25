@@ -366,6 +366,7 @@ public class Health extends SerializeComponent {
 | `LastId` | 保存序列化前的运行时实体 ID，仅用于重建过程中的关联 |
 | `SoarHeight` | 表示实体的视觉悬浮高度 |
 | `TopDownPointLight` | 俯视角点光源参数；运行时光源由 `TopDownShadowSystem` 创建和释放 |
+| `LightBeam` | 世界空间的柔边光束，可独立使用或跟随同实体的俯视角点光源 |
 | `TopDownShadow` | 标记精灵参与俯视角阴影，同时产生阴影并接收其他精灵的阴影 |
 | `Script` | 当前为空的预留组件，尚无执行它的引擎系统 |
 
@@ -785,6 +786,39 @@ WorldloomEngine engine = Worldloom.engineBuilder()
 - `TopDownShadow`：挂载它的可见 `Render + Pos + ZIndex` 实体产生并接收俯视角阴影。`depth > 0`指定源像素纵深；未设置时取纹理绘制宽度的五分之一。
 - `TopDownPointLight`：需要 `Pos`，可配置 `offsetX`、`offsetY`、`height`、`distance`、`color`、`rays`、`onOff`、`followRotation` 和 `castOwnShadow`。
 
+- `LightBeam`（5.2.0 起）需要 `Pos`，光束沿直线加亮画面。它不检测光路遮挡，落点照明和投影由可选的 `TopDownPointLight` 负责。
+
+**配置光束**
+
+导入引擎的 `propertytypes.json` 后在 Tiled 给实体添加 `LightBeam` 类属性。引擎自动在 `POST_AMBIENT` 安装 `LightBeamSystem`，项目可用同阶段的 `.before(LightBeamSystem.class)` 和 `.after(LightBeamSystem.class)` 控制绘制顺序。
+
+| 形状 | startWidth | middleWidth | endWidth |
+| --- | ---: | ---: | ---: |
+| 扩散 | 6 | -1 | 256 |
+| 平行 | 16 | -1 | 16 |
+| 收束 | 64 | -1 | 0 |
+| 中间鼓起 | 0 | 48 | 0 |
+| 中间变窄 | 48 | 8 | 48 |
+
+宽度为完整源像素宽。`middleWidth` 取负值时从起点到终点线性过渡，非负时分别插值到中点、终点。`glowRadius` 控制起点光晕，0 关闭。纵向透明度从 `startAlpha` 过渡到 `endAlpha`，末段按 `endFade` 比例淡出，填 0 可保留末端硬边。`useAmbient` 默认与点光共用环境光衰减。
+
+独立模式下，`startX/Y` 和 `endX/Y` 都相对实体左下角，坐标与点光的 `followRotation` 规则相同。`color` 配置颜色和整体透明度。下例沿实体局部正 X 方向发出宽 12 像素的平行光。
+
+```xml
+<property name="LightBeam" type="class" propertytype="LightBeam">
+ <properties>
+  <property name="startX" type="float" value="16"/>
+  <property name="startY" type="float" value="8"/>
+  <property name="endX" type="float" value="144"/>
+  <property name="endY" type="float" value="8"/>
+  <property name="startWidth" type="float" value="12"/>
+  <property name="endWidth" type="float" value="12"/>
+ </properties>
+</property>
+```
+
+将 `linkPointLight` 设为 true 时，终点位置与颜色直接取同实体的 `TopDownPointLight`。起点仍由光束的偏移和旋转设置决定。任一组件的 `onOff` 关闭、点光缺失或两端重合时，绑定光束都不绘制。在 `PRE_RENDER` 更新该点光的偏移即可同步移动落点，光束即使只有中段进入视野也能显示。
+
 两种点光源均可在Tiled中设置布尔字段`followRotation`。默认true时，`offsetX/offsetY`以未旋转的实体绘制矩形左下角为基准，单位为实体缩放后的源像素（尚未乘世界缩放）。系统使用`Render`的实际绘制偏移、原点、缩放和旋转角度把此点转换到世界坐标，适用于船只等绕自定义原点旋转的实体。关闭该选项或实体没有`Render`时，使用固定实体偏移：
 
 ```text
@@ -1153,7 +1187,7 @@ Portal根据运行模式采用不同事务，不应混用两种生命周期：
 | --- | --- |
 | 基础设施 | `EventSystem`, `AssetSystem`, `TiledMapSystem`, `B2dSystem` |
 | 游戏逻辑 | `InputProcessSystem`, `OnInteractSystem`, `MapTransitionSystem`, `PosFollowBodySystem`, `BTreeSystem`, `StateSystem`, `CameraSystem`, `AudioSystem`, `KeyframeShapeSystem`, `TileAnimSystem`, `SliceSystem`, `LayerSamplingSystem`, `ZIndexSystem` |
-| 光影 | `DynamicAmbientLight`, `DynamicSunLight`, `TopDownShadowSystem`, `PointLightSystem`, `LightSystem`, `TopDownPointLightRenderSystem` |
+| 光影 | `DynamicAmbientLight`, `DynamicSunLight`, `TopDownShadowSystem`, `PointLightSystem`, `LightSystem`, `LightBeamSystem`, `TopDownPointLightRenderSystem` |
 | 渲染 | `RenderTiledSystem`, `ShaderTileLayerRenderSystem`, `RenderBatchingSystem`, `RenderFrameSystem`, `RenderPhysicsSystem` |
 | 恢复与 UI | `SysRestoreSystem`, `EntityFactory`, `RenderUISystem` |
 

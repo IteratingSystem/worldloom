@@ -775,5 +775,99 @@
             "object",
             "project"
         ]
+    },
+    {
+        "color": "#ffa0a0a4",
+        "drawFill": true,
+        "id": 50,
+        "members": [
+            {
+                "name": "onOff",
+                "type": "bool",
+                "value": true
+            },
+            {
+                "name": "linkPointLight",
+                "type": "bool",
+                "value": false
+            },
+            {
+                "name": "followRotation",
+                "type": "bool",
+                "value": true
+            },
+            {
+                "name": "startX",
+                "type": "float",
+                "value": 0
+            },
+            {
+                "name": "startY",
+                "type": "float",
+                "value": 0
+            },
+            {
+                "name": "endX",
+                "type": "float",
+                "value": 0
+            },
+            {
+                "name": "endY",
+                "type": "float",
+                "value": -128
+            },
+            {
+                "name": "startWidth",
+                "type": "float",
+                "value": 6
+            },
+            {
+                "name": "middleWidth",
+                "type": "float",
+                "value": -1
+            },
+            {
+                "name": "endWidth",
+                "type": "float",
+                "value": 64
+            },
+            {
+                "name": "glowRadius",
+                "type": "float",
+                "value": 0
+            },
+            {
+                "name": "color",
+                "type": "color",
+                "value": "#ffffffff"
+            },
+            {
+                "name": "startAlpha",
+                "type": "float",
+                "value": 0.32
+            },
+            {
+                "name": "endAlpha",
+                "type": "float",
+                "value": 0.11
+            },
+            {
+                "name": "endFade",
+                "type": "float",
+                "value": 0.2
+            },
+            {
+                "name": "useAmbient",
+                "type": "bool",
+                "value": true
+            }
+        ],
+        "name": "LightBeam",
+        "type": "class",
+        "useAs": [
+            "property",
+            "object",
+            "project"
+        ]
     }
 ]
